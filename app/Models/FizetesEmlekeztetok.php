@@ -19,6 +19,8 @@ class FizetesEmlekeztetok extends Model
         'ugyfel_id',
         'email_cim',
         'tipus',
+        'kuldesi_mod',
+        'napok_hatra',
         'statusz',
         'kuldes_idopontja',
         'hiba_uzenet',

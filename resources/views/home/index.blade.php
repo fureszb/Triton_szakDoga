@@ -100,6 +100,9 @@
 .kpi-icon.green  { background: rgba(34,197,94,0.1);    color: #16a34a; }
 .kpi-icon.purple { background: rgba(139,92,246,0.1);   color: #7c3aed; }
 .kpi-icon.orange { background: rgba(249,115,22,0.1);   color: #ea580c; }
+.kpi-icon.teal   { background: rgba(8,145,178,0.1);    color: #0891b2; }
+.kpi-icon.red    { background: rgba(220,38,38,0.1);    color: #dc2626; }
+.kpi-icon.gold   { background: rgba(234,179,8,0.12);   color: #ca8a04; }
 .kpi-val {
     font-size: 30px;
     font-weight: 800;
@@ -262,6 +265,29 @@
                 <div class="kpi-lbl">Anyagok</div>
             </div>
         </div>
+        <div class="kpi-card">
+            <div class="kpi-icon gold"><i class="fas fa-coins"></i></div>
+            <div>
+                <div class="kpi-val" style="font-size:22px;">{{ number_format($osszesBevetal, 0, ',', ' ') }} Ft</div>
+                <div class="kpi-lbl">Összes bevétel</div>
+            </div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon teal"><i class="fas fa-hourglass-half"></i></div>
+            <div>
+                <div class="kpi-val">{{ $fizetesreVarSzama }}</div>
+                <div class="kpi-lbl">Fizetésre vár</div>
+            </div>
+        </div>
+        @if($nyitottSzerviz > 0)
+        <div class="kpi-card">
+            <div class="kpi-icon red"><i class="fas fa-tools"></i></div>
+            <div>
+                <div class="kpi-val">{{ $nyitottSzerviz }}</div>
+                <div class="kpi-lbl">Nyitott szerviz</div>
+            </div>
+        </div>
+        @endif
     </div>
 
     {{-- Quick actions --}}
@@ -617,6 +643,14 @@
         </div>
     </div>
 
+    {{-- Havi bevétel trend --}}
+    <div class="section-title">Bevételi trend</div>
+    <div class="chart-card" style="margin-bottom:20px;">
+        <div class="chart-card-title">Havi bevétel – utolsó 12 hónap</div>
+        <div class="chart-card-sub">Fizetett számlák bruttó összege havonként</div>
+        <div id="line_chart" style="width:100%;height:260px;"></div>
+    </div>
+
     {{-- Charts --}}
     <div class="section-title">Statisztika</div>
     <div class="charts-grid">
@@ -640,6 +674,33 @@ google.charts.load('current', { packages: ['corechart'] });
 google.charts.setOnLoadCallback(drawCharts);
 
 function drawCharts() {
+
+    // Line chart – monthly revenue trend
+    var lineData = [['Hónap', 'Bevétel (Ft)']];
+    @foreach ($haviBevetel as $honap => $osszeg)
+        lineData.push(['{{ $honap }}', {{ $osszeg }}]);
+    @endforeach
+
+    var hasRevenue = lineData.slice(1).some(function(r){ return r[1] > 0; });
+    if (hasRevenue) {
+        var lineChart = new google.visualization.LineChart(document.getElementById('line_chart'));
+        lineChart.draw(google.visualization.arrayToDataTable(lineData), {
+            legend: { position: 'none' },
+            chartArea: { left: 72, top: 16, right: 24, bottom: 48, width: '100%', height: '78%' },
+            colors: ['#c9a97a'],
+            lineWidth: 3,
+            pointSize: 5,
+            pointShape: 'circle',
+            hAxis: { textStyle: { color: '#64748b', fontSize: 11 }, slantedText: true, slantedTextAngle: 35 },
+            vAxis: { textStyle: { color: '#64748b', fontSize: 11 }, minValue: 0, format: '#,### Ft' },
+            backgroundColor: 'transparent',
+            curveType: 'function',
+            tooltip: { isHtml: true },
+        });
+    } else {
+        document.getElementById('line_chart').innerHTML = '<div style="color:#94a3b8;text-align:center;padding-top:80px;font-size:13px;">Nincs bevételi adat az elmúlt 12 hónapban</div>';
+    }
+
     // Bar chart – orders per city
     var barData = [
         ['Város', 'Megrendelések száma'],

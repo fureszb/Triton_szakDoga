@@ -14,6 +14,12 @@ class Megrendeles extends Model
     // $primaryKey alapértelmezetten 'id'
     protected $fillable = [
         'ugyfel_id', 'varos_id', 'megrendeles_nev', 'utca_hazszam', 'statusz', 'pdf_eleresi_ut',
+        'ha_url', 'ha_token', 'ha_aktiv', 'ha_utolso_ellenorzes', 'ha_webhook_secret',
+    ];
+
+    protected $casts = [
+        'ha_aktiv'             => 'boolean',
+        'ha_utolso_ellenorzes' => 'datetime',
     ];
 
     public function ugyfel()

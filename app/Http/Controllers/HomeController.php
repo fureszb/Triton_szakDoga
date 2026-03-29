@@ -8,6 +8,7 @@ class HomeController extends Controller
 {
     public function index()
     {
+        // ── Meglévő statisztikák (javított lekérdezések) ──────────────────────
         $szolgaltatasokKereslete = DB::table('szolgaltatas as S')
             ->join('munka as M', 'S.id', '=', 'M.szolgaltatas_id')
             ->select('S.id', 'S.tipus', DB::raw('COUNT(M.szolgaltatas_id) AS Kereslet'))
@@ -21,20 +22,62 @@ class HomeController extends Controller
             ->groupBy('V.id', 'V.nev')
             ->get();
 
-        $ugyfelekSzama = DB::table('ugyfel')->count();
-        $aktivMegrendelesek = DB::table('megrendeles')->where('statusz', false)->count();
-        $alairtvaMegrendelesek = DB::table('megrendeles')->where('statusz', true)->count();
-        $szerelokSzama = DB::table('szerelo')->count();
-        $anyagokSzama = DB::table('anyag')->count();
+        $ugyfelekSzama        = DB::table('ugyfel')->count();
+        $aktivMegrendelesek   = DB::table('megrendeles')->where('statusz', 'Folyamatban')->count();
+        $alairtvaMegrendelesek = DB::table('megrendeles')->where('statusz', 'Befejezve')->count();
+        $szerelokSzama        = DB::table('szerelo')->count();
+        $anyagokSzama         = DB::table('anyag')->count();
+
+        // ── Új KPI-k ──────────────────────────────────────────────────────────
+        $fizetesreVarSzama = DB::table('megrendeles')->where('statusz', 'Fizetésre vár')->count();
+
+        $osszesBevetal = (float) DB::table('szamlak')
+            ->where('statusz', 'fizetve')
+            ->whereNotIn('szamla_tipus', ['storno', 'dijbekero'])
+            ->sum('brutto_osszeg');
+
+        // Nyitott szervizbejelentések (beküldve / visszaigazolva / folyamatban)
+        $nyitottSzerviz = 0;
+        if (\Illuminate\Support\Facades\Schema::hasTable('szerviz_bejelentesek')) {
+            $nyitottSzerviz = DB::table('szerviz_bejelentesek')
+                ->whereNotIn('statusz', ['megoldva', 'lezarva'])
+                ->count();
+        }
+
+        // ── Havi bevétel trend – utolsó 12 hónap ─────────────────────────────
+        $haviBevetel = DB::table('szamlak')
+            ->where('statusz', 'fizetve')
+            ->whereNotIn('szamla_tipus', ['storno', 'dijbekero'])
+            ->whereNotNull('teljesites_datum')
+            ->where('teljesites_datum', '>=', now()->subMonths(11)->startOfMonth())
+            ->select(
+                DB::raw("DATE_FORMAT(teljesites_datum, '%Y-%m') AS honap"),
+                DB::raw('SUM(brutto_osszeg) AS osszeg')
+            )
+            ->groupBy('honap')
+            ->orderBy('honap')
+            ->get()
+            ->keyBy('honap');
+
+        // 12 hónap sorba rendezve – hiányzó hónapok 0-val kitöltve
+        $honapok = collect();
+        for ($i = 11; $i >= 0; $i--) {
+            $kulcs = now()->subMonths($i)->format('Y-m');
+            $honapok->put($kulcs, (float) ($haviBevetel->get($kulcs)?->osszeg ?? 0));
+        }
 
         return view('home.index', [
-            'szolgaltatasokKereslete' => $szolgaltatasokKereslete,
-            'statistics' => $results,
-            'ugyfelekSzama' => $ugyfelekSzama,
-            'aktivMegrendelesek' => $aktivMegrendelesek,
-            'alairtvaMegrendelesek' => $alairtvaMegrendelesek,
-            'szerelokSzama' => $szerelokSzama,
-            'anyagokSzama' => $anyagokSzama,
+            'szolgaltatasokKereslete'  => $szolgaltatasokKereslete,
+            'statistics'               => $results,
+            'ugyfelekSzama'            => $ugyfelekSzama,
+            'aktivMegrendelesek'       => $aktivMegrendelesek,
+            'alairtvaMegrendelesek'    => $alairtvaMegrendelesek,
+            'szerelokSzama'            => $szerelokSzama,
+            'anyagokSzama'             => $anyagokSzama,
+            'fizetesreVarSzama'        => $fizetesreVarSzama,
+            'osszesBevetal'            => $osszesBevetal,
+            'nyitottSzerviz'           => $nyitottSzerviz,
+            'haviBevetel'              => $honapok,
         ]);
     }
 }

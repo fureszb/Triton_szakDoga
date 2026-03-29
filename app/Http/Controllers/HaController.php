@@ -1,0 +1,160 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Megrendeles;
+use App\Services\EsemenyLogService;
+use App\Services\HomeAssistantService;
+
+class HaController extends Controller
+{
+    /**
+     * Ügyfél HA instance állapotainak lekérése – admin nézethez.
+     * Backend proxy: a token soha nem kerül a kliensre.
+     */
+    public function status(int $id)
+    {
+        $megrendeles = Megrendeles::findOrFail($id);
+
+        $this->authorize('view', $megrendeles);
+
+        $eredmeny = HomeAssistantService::getStates($megrendeles);
+
+        if (! $eredmeny['ok']) {
+            EsemenyLogService::ha(
+                'ha_allapot_hiba',
+                'HA állapotlekérés sikertelen: ' . $eredmeny['hiba'],
+                $megrendeles->id,
+                ['hiba' => $eredmeny['hiba'], 'ha_url' => $megrendeles->ha_url]
+            );
+
+            return response()->json([
+                'ok'    => false,
+                'hiba'  => $eredmeny['hiba'],
+            ], 422);
+        }
+
+        // Csak a lényeges mezőket küldjük a frontendre – token soha nem megy ki
+        $allapotok = collect($eredmeny['allapotok'])->map(fn ($e) => [
+            'entity_id'    => $e['entity_id'] ?? '—',
+            'allapot'      => $e['state'] ?? '—',
+            'utolso_valtozas' => isset($e['last_changed'])
+                ? \Carbon\Carbon::parse($e['last_changed'])->format('Y-m-d H:i')
+                : '—',
+            'baratnevu'    => $e['attributes']['friendly_name'] ?? null,
+        ])->sortBy('entity_id')->values();
+
+        EsemenyLogService::ha(
+            'ha_allapot_lekerdezve',
+            'HA állapot sikeresen lekérve – ' . $allapotok->count() . ' entitás',
+            $megrendeles->id,
+            ['entitasok_szama' => $allapotok->count()]
+        );
+
+        return response()->json([
+            'ok'        => true,
+            'allapotok' => $allapotok,
+            'utolso'    => now()->format('Y-m-d H:i:s'),
+        ]);
+    }
+
+    /**
+     * Bejövő HA webhook fogadása.
+     * HMAC-SHA256 signature ellenőrzés: X-HA-Signature-256 header.
+     *
+     * HA oldalán automation példa:
+     *   service: rest_command.triton_webhook
+     *   data:
+     *     url: https://yourapp.hu/webhooks/ha/{{ megrendeles_id }}
+     *     payload: '{"entity_id":"binary_sensor.motion","state":"unavailable"}'
+     */
+    public function webhook(\Illuminate\Http\Request $request, int $id)
+    {
+        $megrendeles = \App\Models\Megrendeles::findOrFail($id);
+
+        // ── HMAC-SHA256 ellenőrzés ────────────────────────────────────────────
+        if (! $megrendeles->ha_webhook_secret) {
+            \Illuminate\Support\Facades\Log::warning("HA webhook #{$id}: nincs webhook_secret beállítva.");
+            return response()->json(['hiba' => 'Webhook nincs konfigurálva.'], 403);
+        }
+
+        $signature = $request->header('X-HA-Signature-256', '');
+        $rawBody   = $request->getContent();
+
+        if (! HomeAssistantService::verifyWebhookSignature($rawBody, $signature, $megrendeles->ha_webhook_secret)) {
+            EsemenyLogService::webhook(
+                'webhook_signature_hiba',
+                'Érvénytelen HMAC signature – lehetséges jogosulatlan hívás',
+                $megrendeles->id,
+                ['ip' => $request->ip()]
+            );
+            return response()->json(['hiba' => 'Érvénytelen signature.'], 403);
+        }
+
+        $payload = $request->json()->all();
+
+        EsemenyLogService::webhook(
+            'webhook_fogadva',
+            'HA webhook beérkezett',
+            $megrendeles->id,
+            ['payload' => $payload, 'ip' => $request->ip()]
+        );
+
+        // ── Offline riasztás detektálás ───────────────────────────────────────
+        $state    = $payload['state'] ?? null;
+        $entityId = $payload['entity_id'] ?? 'ismeretlen';
+
+        if (in_array($state, ['unavailable', 'unknown'])) {
+            // Admin(ok) értesítése
+            $adminok = \App\Models\User::where('role', 'Admin')->get();
+            foreach ($adminok as $admin) {
+                $admin->notify(new \App\Notifications\HaOfflineNotification(
+                    $megrendeles,
+                    $entityId,
+                    $state
+                ));
+            }
+
+            EsemenyLogService::webhook(
+                'ha_offline_riasztas',
+                "HA offline riasztás: {$entityId} → {$state}",
+                $megrendeles->id,
+                ['entity_id' => $entityId, 'state' => $state]
+            );
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * HA kapcsolat tesztelése a megrendelés aktuális URL + token alapján.
+     */
+    public function test(int $id)
+    {
+        $megrendeles = Megrendeles::findOrFail($id);
+
+        $this->authorize('update', $megrendeles);
+
+        if (! $megrendeles->ha_url || ! $megrendeles->ha_token) {
+            return response()->json(['ok' => false, 'hiba' => 'Nincs mentett HA URL vagy token.'], 422);
+        }
+
+        $token = \App\Services\HomeAssistantService::decryptToken($megrendeles->ha_token);
+        if (! $token) {
+            return response()->json(['ok' => false, 'hiba' => 'A token nem olvasható (sérült titkosítás?).'], 422);
+        }
+
+        $eredmeny = HomeAssistantService::testConnection($megrendeles->ha_url, $token);
+
+        EsemenyLogService::ha(
+            $eredmeny['ok'] ? 'ha_kapcsolat_ok' : 'ha_kapcsolat_hiba',
+            $eredmeny['ok']
+                ? 'HA kapcsolat teszt sikeres. Verzió: ' . ($eredmeny['version'] ?? '?')
+                : 'HA kapcsolat teszt sikertelen: ' . $eredmeny['hiba'],
+            $megrendeles->id,
+            $eredmeny
+        );
+
+        return response()->json($eredmeny);
+    }
+}

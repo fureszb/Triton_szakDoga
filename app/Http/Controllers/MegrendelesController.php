@@ -198,6 +198,9 @@ class MegrendelesController extends Controller
             'munkabefejezes_idopontja' => 'required|date|after_or_equal:munkakezdes_idopontja',
             'statusz' => 'required|in:Folyamatban,Számlára vár,Fizetésre vár,Befejezve',
             'pdf_eleresi_ut' => 'nullable',
+            'ha_url'         => 'nullable|url|max:500',
+            'ha_token'       => 'nullable|string|max:500',
+            'ha_aktiv'       => 'nullable|boolean',
             'anyag_id' => 'nullable|array',
             'anyag_id.*' => 'nullable|exists:anyag,id',
             'mennyiseg' => 'nullable|array',
@@ -213,9 +216,22 @@ class MegrendelesController extends Controller
         ]);
 
         $megrendeles = Megrendeles::findOrFail($id);
-        $megrendeles->update($request->only([
+
+        $alapAdatok = $request->only([
             'megrendeles_nev', 'ugyfel_id', 'varos_id', 'utca_hazszam', 'statusz', 'pdf_eleresi_ut',
-        ]));
+        ]);
+
+        // HA token csak akkor frissül, ha a felhasználó új értéket adott meg
+        // (üres form mező = token változatlan marad)
+        $alapAdatok['ha_url']    = $request->input('ha_url') ?: null;
+        $alapAdatok['ha_aktiv']  = $request->boolean('ha_aktiv');
+
+        if ($request->filled('ha_token')) {
+            $alapAdatok['ha_token'] = \App\Services\HomeAssistantService::encryptToken($request->input('ha_token'));
+            \App\Services\EsemenyLogService::ha('ha_token_mentve', 'HA token frissítve', $megrendeles->id, ['ha_url' => $alapAdatok['ha_url']]);
+        }
+
+        $megrendeles->update($alapAdatok);
 
         $munka = Munka::findOrFail($request->input('munka_id'));
         $munka->update($request->only([

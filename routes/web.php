@@ -57,6 +57,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/ugyfel/szamlak', [UgyfelController::class, 'szamlak'])->name('ugyfel.szamlak');
         Route::get('/ugyfel/adataim', [UgyfelController::class, 'adataim'])->name('ugyfel.adataim');
         Route::put('/ugyfel/adataim', [UgyfelController::class, 'updateAdataim'])->name('ugyfel.adataim.update');
+
+        // Szervizbejelentő – ügyfél oldal
+        Route::get('/szerviz', [\App\Http\Controllers\SzervizBejelentesController::class, 'index'])->name('szerviz.index');
+        Route::get('/szerviz/create', [\App\Http\Controllers\SzervizBejelentesController::class, 'create'])->name('szerviz.create');
+        Route::post('/szerviz', [\App\Http\Controllers\SzervizBejelentesController::class, 'store'])->name('szerviz.store');
     });
 
     Route::middleware('can:access-admin-or-uzletkoto')->group(function () {
@@ -69,6 +74,13 @@ Route::middleware('auth')->group(function () {
         Route::get('/megrendeles/{megrendeles}/edit', [MegrendelesController::class, 'edit'])->name('megrendeles.edit');
         Route::get('/megrendeles/{id}', [MegrendelesController::class, 'show'])->name('megrendeles.show');
         Route::post('/megrendeles/{megrendeles}/email-ujra', [MailController::class, 'resendMail'])->name('megrendeles.resend-email');
+        Route::get('/megrendeles/{id}/pdf-osszesito', [\App\Http\Controllers\MegrendelesPdfController::class, 'generate'])->name('megrendeles.pdf-osszesito');
+        Route::get('/megrendeles/{id}/ha-status', [\App\Http\Controllers\HaController::class, 'status'])->name('ha.status');
+        Route::post('/megrendeles/{id}/ha-test', [\App\Http\Controllers\HaController::class, 'test'])->name('ha.test');
+
+        // Szervizbejelentő – admin oldal
+        Route::get('/admin/szerviz', [\App\Http\Controllers\SzervizBejelentesController::class, 'adminIndex'])->name('szerviz.admin');
+        Route::patch('/admin/szerviz/{id}', [\App\Http\Controllers\SzervizBejelentesController::class, 'adminUpdate'])->name('szerviz.admin.update');
 
         Route::get('/send-mail', [MailController::class, 'sendMailWithPdf']);
         Route::get('/preview-pdf', [MailController::class, 'previewPdf']);
@@ -164,3 +176,8 @@ Route::middleware('auth')->group(function () {
 });
 
 require __DIR__.'/auth.php';
+
+// ── HA Webhook – auth nélküli, HMAC-SHA256 védett ─────────────────────────────
+// A CSRF kizárás: app/Http/Middleware/VerifyCsrfToken.php $except tömbben
+Route::post('/webhooks/ha/{id}', [\App\Http\Controllers\HaController::class, 'webhook'])
+    ->name('ha.webhook');
