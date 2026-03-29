@@ -42,11 +42,11 @@ return new class extends Migration
 
             // ─── Foreign keys ──────────────────────────────────────────────────
             $table->foreign('megrendeles_id')
-                ->references('Megrendeles_ID')->on('megrendeles')
+                ->references('id')->on('megrendeles')
                 ->onDelete('cascade');
 
             $table->foreign('ugyfel_id')
-                ->references('Ugyfel_ID')->on('ugyfel')
+                ->references('id')->on('ugyfel')
                 ->onDelete('cascade');
 
             // ─── Indexek ──────────────────────────────────────────────────────
