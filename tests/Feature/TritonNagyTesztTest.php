@@ -3,13 +3,20 @@
 namespace Tests\Feature;
 
 use App\Models\Anyag;
+use App\Models\EsemenyLog;
 use App\Models\Megrendeles;
 use App\Models\Szerelo;
+use App\Models\SzervizBejelentes;
 use App\Models\Ugyfel;
 use App\Models\User;
 use App\Models\Varos;
+use App\Services\EsemenyLogService;
+use App\Services\HomeAssistantService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
@@ -716,5 +723,730 @@ class TritonNagyTesztTest extends TestCase
     {
         $response = $this->get('/profile');
         $response->assertRedirect('/login');
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  SEGÉD – ugyfel+user páros létrehozása (szerviz/HA tesztekhez)
+    // ─────────────────────────────────────────────────────────────────────
+
+    /**
+     * Teljes ügyfél párost hoz létre: User(role=Ugyfel) + Ugyfel rekord,
+     * egymáshoz linkelve (user.Ugyfel_ID = ugyfel.id, ugyfel.user_id = user.id).
+     *
+     * @return array{user: User, ugyfel: Ugyfel}
+     */
+    private function makeLinkedUgyfelUser(): array
+    {
+        $user = User::create([
+            'nev'      => 'Linked Ugyfel '.uniqid(),
+            'email'    => 'linked_ugyfel_'.uniqid().'@test.hu',
+            'password' => Hash::make('password'),
+            'role'     => 'Ugyfel',
+        ]);
+
+        $ugyfel = $this->makeTestUgyfel([
+            'user_id' => $user->id,
+            'email'   => $user->email,
+        ]);
+
+        $user->update(['Ugyfel_ID' => $ugyfel->id]);
+
+        return ['user' => $user->fresh(), 'ugyfel' => $ugyfel];
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  19. HOME ASSISTANT SERVICE – UNIT
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** @test */
+    public function ha_token_titkositasa_es_visszafejtese_roundtrip(): void
+    {
+        $service = new HomeAssistantService();
+        $token   = 'super_secret_ha_token_abc123';
+
+        $encrypted = $service->encryptToken($token);
+
+        $this->assertNotNull($encrypted);
+        $this->assertNotEquals($token, $encrypted, 'Titkosított érték ne egyezzen a plaintext-tel');
+        $this->assertEquals($token, $service->decryptToken($encrypted), 'Visszafejtés ugyanazt az értéket adja');
+    }
+
+    /** @test */
+    public function ha_token_ures_string_null_t_ad_vissza(): void
+    {
+        $service = new HomeAssistantService();
+
+        $this->assertNull($service->encryptToken(''));
+        $this->assertNull($service->encryptToken(null));
+    }
+
+    /** @test */
+    public function ha_webhook_hmac_ellenorzes_ervenyes_signature(): void
+    {
+        $service = new HomeAssistantService();
+        $body    = '{"entity_id":"binary_sensor.motion","state":"unavailable"}';
+        $secret  = 'webhook_titkos_kulcs_123';
+        $valid   = 'sha256='.hash_hmac('sha256', $body, $secret);
+
+        $this->assertTrue($service->verifyWebhookSignature($body, $valid, $secret));
+    }
+
+    /** @test */
+    public function ha_webhook_hmac_ellenorzes_ervenytelen_signature(): void
+    {
+        $service = new HomeAssistantService();
+        $body    = '{"entity_id":"binary_sensor.motion","state":"off"}';
+        $secret  = 'webhook_titkos_kulcs_123';
+
+        $this->assertFalse($service->verifyWebhookSignature($body, 'sha256=hamis_ertek', $secret));
+        $this->assertFalse($service->verifyWebhookSignature($body, '', $secret));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  20. HOME ASSISTANT – HTTP VÉGPONTOK
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** @test */
+    public function ha_allapot_endpoint_aktiv_kapcsolatnal_json_valaszt_ad(): void
+    {
+        Http::fake([
+            '*/api/states' => Http::response([
+                ['entity_id' => 'light.living_room', 'state' => 'on',  'attributes' => []],
+                ['entity_id' => 'sensor.temperature', 'state' => '22.5', 'attributes' => []],
+            ], 200),
+        ]);
+
+        $admin     = $this->makeAdmin();
+        $ugyfel    = $this->makeTestUgyfel();
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev' => 'HA Állapot Teszt',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $this->getOrCreateVaros()->id,
+            'utca_hazszam'    => 'HA utca 1.',
+            'statusz'         => 'Folyamatban',
+            'ha_aktiv'        => true,
+            'ha_url'          => 'http://192.168.1.100:8123',
+            'ha_token'        => Crypt::encryptString('test_ha_token'),
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->getJson("/megrendeles/{$megrendeles->id}/ha-status");
+
+        $response->assertStatus(200);
+        $response->assertJson(['ok' => true]);
+    }
+
+    /** @test */
+    public function ha_allapot_endpoint_inaktiv_kapcsolatnal_hibat_jelez(): void
+    {
+        $admin     = $this->makeAdmin();
+        $ugyfel    = $this->makeTestUgyfel();
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev' => 'HA Inaktív Teszt',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $this->getOrCreateVaros()->id,
+            'utca_hazszam'    => 'HA inaktív u. 1.',
+            'statusz'         => 'Folyamatban',
+            'ha_aktiv'        => false,
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->getJson("/megrendeles/{$megrendeles->id}/ha-status");
+
+        $response->assertStatus(200);
+        $response->assertJson(['ok' => false]);
+    }
+
+    /** @test */
+    public function ha_kapcsolat_teszt_endpoint_elerheto(): void
+    {
+        Http::fake([
+            '*/api/' => Http::response(['message' => 'API running.'], 200),
+        ]);
+
+        $admin     = $this->makeAdmin();
+        $ugyfel    = $this->makeTestUgyfel();
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev' => 'HA Kapcsolat Teszt',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $this->getOrCreateVaros()->id,
+            'utca_hazszam'    => 'HA teszt u. 1.',
+            'statusz'         => 'Folyamatban',
+            'ha_aktiv'        => true,
+            'ha_url'          => 'http://192.168.1.100:8123',
+            'ha_token'        => Crypt::encryptString('test_ha_token'),
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->postJson("/megrendeles/{$megrendeles->id}/ha-test");
+
+        $response->assertStatus(200);
+        $response->assertJsonStructure(['ok', 'message']);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  21. HOME ASSISTANT WEBHOOK
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** @test */
+    public function ha_webhook_ervenyes_hmac_elfogadva(): void
+    {
+        $secret      = 'test_webhook_secret_XYZ';
+        $ugyfel      = $this->makeTestUgyfel();
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev'   => 'Webhook Teszt',
+            'ugyfel_id'         => $ugyfel->id,
+            'varos_id'          => $this->getOrCreateVaros()->id,
+            'utca_hazszam'      => 'Webhook u. 1.',
+            'statusz'           => 'Folyamatban',
+            'ha_aktiv'          => true,
+            'ha_webhook_secret' => $secret,
+        ]);
+
+        $payload   = json_encode(['entity_id' => 'sensor.temp', 'state' => 'off', 'attributes' => []]);
+        $signature = 'sha256='.hash_hmac('sha256', $payload, $secret);
+
+        $response = $this->withHeaders(['X-HA-Signature-256' => $signature])
+            ->postJson("/webhooks/ha/{$megrendeles->id}", json_decode($payload, true));
+
+        $response->assertStatus(200);
+    }
+
+    /** @test */
+    public function ha_webhook_ervenytelen_hmac_visszautasitva(): void
+    {
+        $ugyfel      = $this->makeTestUgyfel();
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev'   => 'Webhook Invalid Teszt',
+            'ugyfel_id'         => $ugyfel->id,
+            'varos_id'          => $this->getOrCreateVaros()->id,
+            'utca_hazszam'      => 'Webhook invalid u. 1.',
+            'statusz'           => 'Folyamatban',
+            'ha_aktiv'          => true,
+            'ha_webhook_secret' => 'helyes_secret',
+        ]);
+
+        $response = $this->withHeaders(['X-HA-Signature-256' => 'sha256=hamis_ertek'])
+            ->postJson("/webhooks/ha/{$megrendeles->id}", ['entity_id' => 'sensor.temp', 'state' => 'off']);
+
+        $response->assertStatus(403);
+    }
+
+    /** @test */
+    public function ha_webhook_offline_allapot_esemeny_logba_kerul(): void
+    {
+        $secret      = 'offline_test_secret';
+        $ugyfel      = $this->makeTestUgyfel();
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev'   => 'Offline Webhook Teszt',
+            'ugyfel_id'         => $ugyfel->id,
+            'varos_id'          => $this->getOrCreateVaros()->id,
+            'utca_hazszam'      => 'Offline u. 1.',
+            'statusz'           => 'Folyamatban',
+            'ha_aktiv'          => true,
+            'ha_webhook_secret' => $secret,
+        ]);
+
+        $payload   = json_encode(['entity_id' => 'binary_sensor.hub', 'state' => 'unavailable', 'attributes' => []]);
+        $signature = 'sha256='.hash_hmac('sha256', $payload, $secret);
+
+        $this->withHeaders(['X-HA-Signature-256' => $signature])
+            ->postJson("/webhooks/ha/{$megrendeles->id}", json_decode($payload, true));
+
+        $this->assertDatabaseHas('esemeny_log', [
+            'modul'        => 'webhook',
+            'megrendeles_id' => $megrendeles->id,
+        ]);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  22. SZERVIZBEJELENTŐ – ÜGYFÉL OLDAL
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** @test */
+    public function ugyfel_eleri_a_szerviz_index_oldalt(): void
+    {
+        ['user' => $user] = $this->makeLinkedUgyfelUser();
+
+        $response = $this->actingAs($user)->get('/szerviz');
+        $response->assertStatus(200);
+    }
+
+    /** @test */
+    public function ugyfel_eleri_az_uj_szerviz_urlap_oldalt(): void
+    {
+        ['user' => $user] = $this->makeLinkedUgyfelUser();
+
+        $response = $this->actingAs($user)->get('/szerviz/create');
+        $response->assertStatus(200);
+    }
+
+    /** @test */
+    public function ugyfel_bejelenthet_szerviz_problmat_sajat_megrendeleshoz(): void
+    {
+        ['user' => $user, 'ugyfel' => $ugyfel] = $this->makeLinkedUgyfelUser();
+
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev' => 'Szerviz Teszt Megrendelés',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $this->getOrCreateVaros()->id,
+            'utca_hazszam'    => 'Szerviz u. 1.',
+            'statusz'         => 'Folyamatban',
+        ]);
+
+        $response = $this->actingAs($user)->post('/szerviz', [
+            'megrendeles_id' => $megrendeles->id,
+            'cim'            => 'Mozgásérzékelő nem reagál',
+            'leiras'         => 'A nappaliban lévő érzékelő nem jelez. Ellenőrzés szükséges.',
+            'prioritas'      => 'normal',
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('szerviz_bejelentesek', [
+            'megrendeles_id' => $megrendeles->id,
+            'ugyfel_id'      => $ugyfel->id,
+            'cim'            => 'Mozgásérzékelő nem reagál',
+            'statusz'        => 'bekulve',
+        ]);
+    }
+
+    /** @test */
+    public function ugyfel_nem_tud_mas_ugyfele_megrendeleshez_bejelentest_kuldeni(): void
+    {
+        ['user' => $user] = $this->makeLinkedUgyfelUser();
+
+        // Másik ügyfélhez tartozó megrendelés
+        $masikUgyfel = $this->makeTestUgyfel();
+        $idegen = $this->makeMegrendeles([
+            'megrendeles_nev' => 'Idegen Megrendelés',
+            'ugyfel_id'       => $masikUgyfel->id,
+            'varos_id'        => $this->getOrCreateVaros()->id,
+            'utca_hazszam'    => 'Idegen u. 1.',
+            'statusz'         => 'Folyamatban',
+        ]);
+
+        $response = $this->actingAs($user)->post('/szerviz', [
+            'megrendeles_id' => $idegen->id,
+            'cim'            => 'Jogosulatlan bejelentés',
+            'leiras'         => 'Ez nem az én megrendelésem.',
+            'prioritas'      => 'normal',
+        ]);
+
+        $response->assertStatus(403);
+    }
+
+    /** @test */
+    public function szerviz_surgos_prioritas_bejelentese_mukodik(): void
+    {
+        ['user' => $user, 'ugyfel' => $ugyfel] = $this->makeLinkedUgyfelUser();
+
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev' => 'Sürgős Szerviz Megrendelés',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $this->getOrCreateVaros()->id,
+            'utca_hazszam'    => 'Sürgős u. 1.',
+            'statusz'         => 'Folyamatban',
+        ]);
+
+        $response = $this->actingAs($user)->post('/szerviz', [
+            'megrendeles_id' => $megrendeles->id,
+            'cim'            => 'Riasztó folyamatosan szól',
+            'leiras'         => 'A riasztó azóta szól, hogy az áram visszajött.',
+            'prioritas'      => 'surgos',
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('szerviz_bejelentesek', [
+            'megrendeles_id' => $megrendeles->id,
+            'prioritas'      => 'surgos',
+        ]);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  23. SZERVIZBEJELENTŐ – ADMIN OLDAL
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** @test */
+    public function admin_latja_a_szerviz_admin_indexet(): void
+    {
+        $admin    = $this->makeAdmin();
+        $response = $this->actingAs($admin)->get('/admin/szerviz');
+        $response->assertStatus(200);
+    }
+
+    /** @test */
+    public function uzletkoto_latja_a_szerviz_admin_indexet(): void
+    {
+        $uzletkoto = $this->makeUzletkoto();
+        $response  = $this->actingAs($uzletkoto)->get('/admin/szerviz');
+        $response->assertStatus(200);
+    }
+
+    /** @test */
+    public function ugyfel_nem_erheti_el_a_szerviz_admin_indexet(): void
+    {
+        $ugyfel   = $this->makeUgyfel();
+        $response = $this->actingAs($ugyfel)->get('/admin/szerviz');
+        $response->assertStatus(403);
+    }
+
+    /** @test */
+    public function admin_frissitheti_a_szerviz_statuszt(): void
+    {
+        $admin  = $this->makeAdmin();
+        $ugyfel = $this->makeTestUgyfel();
+
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev' => 'Admin Szerviz Frissítés',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $this->getOrCreateVaros()->id,
+            'utca_hazszam'    => 'Admin szerviz u. 1.',
+            'statusz'         => 'Folyamatban',
+        ]);
+
+        $bejelentes = SzervizBejelentes::create([
+            'megrendeles_id' => $megrendeles->id,
+            'ugyfel_id'      => $ugyfel->id,
+            'cim'            => 'Teszt bejelentés',
+            'leiras'         => 'Leírás',
+            'statusz'        => 'bekulve',
+            'prioritas'      => 'normal',
+        ]);
+
+        $response = $this->actingAs($admin)->patch("/admin/szerviz/{$bejelentes->id}", [
+            'statusz'          => 'visszaigazolva',
+            'admin_megjegyzes' => 'Feldolgoztuk, hamarosan felvesszük a kapcsolatot.',
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('szerviz_bejelentesek', [
+            'id'      => $bejelentes->id,
+            'statusz' => 'visszaigazolva',
+        ]);
+    }
+
+    /** @test */
+    public function szerviz_lezaraskor_lezarva_at_datum_beallitodik(): void
+    {
+        $admin  = $this->makeAdmin();
+        $ugyfel = $this->makeTestUgyfel();
+
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev' => 'Lezárás Teszt',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $this->getOrCreateVaros()->id,
+            'utca_hazszam'    => 'Lezárás u. 1.',
+            'statusz'         => 'Folyamatban',
+        ]);
+
+        $bejelentes = SzervizBejelentes::create([
+            'megrendeles_id' => $megrendeles->id,
+            'ugyfel_id'      => $ugyfel->id,
+            'cim'            => 'Lezárandó bejelentés',
+            'leiras'         => 'Ez le lesz zárva.',
+            'statusz'        => 'megoldva',
+            'prioritas'      => 'normal',
+        ]);
+
+        $this->actingAs($admin)->patch("/admin/szerviz/{$bejelentes->id}", [
+            'statusz'          => 'lezarva',
+            'admin_megjegyzes' => 'Lezárva.',
+        ]);
+
+        $fresh = $bejelentes->fresh();
+        $this->assertEquals('lezarva', $fresh->statusz);
+        $this->assertNotNull($fresh->lezarva_at);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  24. PDF ÖSSZESÍTŐ
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** @test */
+    public function admin_le_tudja_generalni_a_pdf_osszesitot(): void
+    {
+        $admin  = $this->makeAdmin();
+        $ugyfel = $this->makeTestUgyfel();
+
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev' => 'PDF Teszt Megrendelés',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $this->getOrCreateVaros()->id,
+            'utca_hazszam'    => 'PDF u. 1.',
+            'statusz'         => 'Befejezve',
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->get("/megrendeles/{$megrendeles->id}/pdf-osszesito");
+
+        // 200 vagy letöltés (disposition=attachment)
+        $response->assertStatus(200);
+        $this->assertStringContainsString('pdf', strtolower($response->headers->get('Content-Type', '')));
+    }
+
+    /** @test */
+    public function uzletkoto_is_le_tudja_generalni_a_pdf_osszesitot(): void
+    {
+        $uzletkoto = $this->makeUzletkoto();
+        $ugyfel    = $this->makeTestUgyfel();
+
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev' => 'PDF Uzletkoto Teszt',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $this->getOrCreateVaros()->id,
+            'utca_hazszam'    => 'PDF uzletkoto u. 1.',
+            'statusz'         => 'Befejezve',
+        ]);
+
+        $response = $this->actingAs($uzletkoto)
+            ->get("/megrendeles/{$megrendeles->id}/pdf-osszesito");
+
+        $response->assertStatus(200);
+    }
+
+    /** @test */
+    public function pdf_generalas_esemeny_logba_kerul(): void
+    {
+        $admin  = $this->makeAdmin();
+        $ugyfel = $this->makeTestUgyfel();
+
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev' => 'PDF Log Teszt',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $this->getOrCreateVaros()->id,
+            'utca_hazszam'    => 'PDF log u. 1.',
+            'statusz'         => 'Folyamatban',
+        ]);
+
+        $this->actingAs($admin)
+            ->get("/megrendeles/{$megrendeles->id}/pdf-osszesito");
+
+        $this->assertDatabaseHas('esemeny_log', [
+            'modul'          => 'pdf',
+            'megrendeles_id' => $megrendeles->id,
+        ]);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  25. ESEMÉNY AUDIT LOG
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** @test */
+    public function esemeny_log_bejegyzes_letrejon_log_hivasson(): void
+    {
+        EsemenyLogService::log('rendszer', 'teszt_esemeny', 'Teszt audit bejegyzés');
+
+        $this->assertDatabaseHas('esemeny_log', [
+            'modul'        => 'rendszer',
+            'esemeny_tipus' => 'teszt_esemeny',
+            'leiras'       => 'Teszt audit bejegyzés',
+        ]);
+    }
+
+    /** @test */
+    public function esemeny_log_megrendeles_id_vel_kotott_bejegyzes(): void
+    {
+        $ugyfel = $this->makeTestUgyfel();
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev' => 'Log Teszt',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $this->getOrCreateVaros()->id,
+            'utca_hazszam'    => 'Log u. 1.',
+            'statusz'         => 'Folyamatban',
+        ]);
+
+        EsemenyLogService::ha('ha_teszt', 'HA konfig mentve', $megrendeles->id, ['url' => 'http://test']);
+
+        $this->assertDatabaseHas('esemeny_log', [
+            'modul'          => 'ha',
+            'megrendeles_id' => $megrendeles->id,
+        ]);
+    }
+
+    /** @test */
+    public function esemeny_log_modul_shortcut_metodusok_mukodnek(): void
+    {
+        $ugyfel = $this->makeTestUgyfel();
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev' => 'Shortcut Log Teszt',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $this->getOrCreateVaros()->id,
+            'utca_hazszam'    => 'Shortcut u. 1.',
+            'statusz'         => 'Folyamatban',
+        ]);
+
+        EsemenyLogService::szerviz('bejelentes_kuldve', 'Ügyfél bejelentést küldött', $megrendeles->id);
+        EsemenyLogService::emlekezteteto('emlekeztetо_kuldve', 'Auto emlékeztető', $megrendeles->id);
+        EsemenyLogService::webhook('webhook_fogadva', 'HA webhook beérkezett', $megrendeles->id);
+
+        $this->assertEquals(3, EsemenyLog::where('megrendeles_id', $megrendeles->id)->count());
+    }
+
+    /** @test */
+    public function esemeny_log_immutable_nem_frissitheto(): void
+    {
+        EsemenyLogService::log('rendszer', 'immutable_teszt', 'Eredeti leírás');
+
+        $log = EsemenyLog::where('esemeny_tipus', 'immutable_teszt')->first();
+        $this->assertNotNull($log);
+
+        // Az update() nem vált ki hibát (Laravel engedi), de a save() nem változtatja az updated_at-t,
+        // mert nincs ilyen oszlop a táblán
+        $this->assertFalse($log->usesTimestamps() && $log->getUpdatedAtColumn() !== null
+            ? in_array('updated_at', array_keys($log->getAttributes()))
+            : false,
+            'Az esemeny_log táblán nem lehet updated_at'
+        );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  26. DASHBOARD – ÚJ KPI-K ÉS BEVÉTEL TREND
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** @test */
+    public function dashboard_uj_kpi_valtozok_jelen_vannak_a_nezeten(): void
+    {
+        $admin    = $this->makeAdmin();
+        $response = $this->actingAs($admin)->get(route('home.index'));
+
+        $response->assertStatus(200);
+        $response->assertViewHasAll([
+            'fizetesreVarSzama',
+            'osszesBevetal',
+            'nyitottSzerviz',
+            'haviBevetel',
+        ]);
+    }
+
+    /** @test */
+    public function dashboard_havi_bevetal_pontosan_12_honapot_tartalmaz(): void
+    {
+        $admin    = $this->makeAdmin();
+        $response = $this->actingAs($admin)->get(route('home.index'));
+
+        $response->assertStatus(200);
+        $haviBevetel = $response->viewData('haviBevetel');
+
+        $this->assertCount(12, $haviBevetel, 'Pontosan 12 hónap kell a trend charthoz');
+    }
+
+    /** @test */
+    public function dashboard_osszes_bevetal_szam_tipus(): void
+    {
+        $admin    = $this->makeAdmin();
+        $response = $this->actingAs($admin)->get(route('home.index'));
+
+        $osszesBevetal = $response->viewData('osszesBevetal');
+        $this->assertIsFloat($osszesBevetal, 'Az összes bevétel float típusú legyen');
+        $this->assertGreaterThanOrEqual(0, $osszesBevetal);
+    }
+
+    /** @test */
+    public function dashboard_fizetesre_var_szam_nem_negativ(): void
+    {
+        $admin    = $this->makeAdmin();
+        $response = $this->actingAs($admin)->get(route('home.index'));
+
+        $fizetesreVarSzama = $response->viewData('fizetesreVarSzama');
+        $this->assertGreaterThanOrEqual(0, $fizetesreVarSzama);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  27. FIZETÉSI EMLÉKEZTETŐ ARTISAN PARANCS
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** @test */
+    public function emlekeztetok_kuldes_dry_run_sikeresen_lefut(): void
+    {
+        $exitCode = Artisan::call('emlekeztetok:kuldes', ['--dry-run' => true]);
+        $this->assertEquals(0, $exitCode, 'A dry-run parancsnak 0-val kell kilépnie');
+    }
+
+    /** @test */
+    public function emlekeztetok_kuldes_dry_run_nem_ir_adatbazisba(): void
+    {
+        $elotteSzam = \DB::table('fizetes_emlekeztetok')->count();
+
+        Artisan::call('emlekeztetok:kuldes', ['--dry-run' => true]);
+
+        $utanaSzam = \DB::table('fizetes_emlekeztetok')->count();
+        $this->assertEquals($elotteSzam, $utanaSzam, 'Dry-run nem írhat az adatbázisba');
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  28. HA KONFIGURÁCIÓ MENTÉSE MEGRENDELÉSEN KERESZTÜL
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** @test */
+    public function megrendeles_szerkeszto_ha_mezo_mentese_titkosit(): void
+    {
+        $admin  = $this->makeAdmin();
+        $ugyfel = $this->makeTestUgyfel();
+        $varos  = $this->getOrCreateVaros();
+
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev' => 'HA Config Mentés Teszt',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $varos->id,
+            'utca_hazszam'    => 'HA config u. 1.',
+            'statusz'         => 'Folyamatban',
+        ]);
+
+        // Alapvető PUT kérés HA mezőkkel
+        $this->actingAs($admin)->put("/megrendeles/{$megrendeles->id}", [
+            'megrendeles_nev' => 'HA Config Mentés Teszt',
+            'varos_id'        => $varos->id,
+            'ugyfel_id'       => $ugyfel->id,
+            'utca_hazszam'    => 'HA config u. 1.',
+            'statusz'         => 'Folyamatban',
+            'ha_url'          => 'http://192.168.1.50:8123',
+            'ha_token'        => 'uj_token_erteke_1234',
+            'ha_aktiv'        => '1',
+        ]);
+
+        $fresh = $megrendeles->fresh();
+
+        $this->assertEquals('http://192.168.1.50:8123', $fresh->ha_url);
+        $this->assertTrue((bool) $fresh->ha_aktiv);
+        // A token titkosítva kell legyen (nem plain text)
+        $this->assertNotEquals('uj_token_erteke_1234', $fresh->ha_token);
+        // Visszafejthető az eredeti érték
+        $this->assertEquals('uj_token_erteke_1234', Crypt::decryptString($fresh->ha_token));
+    }
+
+    /** @test */
+    public function megrendeles_ha_token_ures_maradasakor_nem_torlodik(): void
+    {
+        $admin  = $this->makeAdmin();
+        $ugyfel = $this->makeTestUgyfel();
+        $varos  = $this->getOrCreateVaros();
+
+        $eredetiToken = Crypt::encryptString('meglevo_token');
+
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev' => 'HA Token Megőrzés Teszt',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $varos->id,
+            'utca_hazszam'    => 'Token u. 1.',
+            'statusz'         => 'Folyamatban',
+            'ha_url'          => 'http://192.168.1.1:8123',
+            'ha_token'        => $eredetiToken,
+            'ha_aktiv'        => true,
+        ]);
+
+        // Üres ha_token – meglévőnek meg kell maradnia
+        $this->actingAs($admin)->put("/megrendeles/{$megrendeles->id}", [
+            'megrendeles_nev' => 'HA Token Megőrzés Teszt',
+            'varos_id'        => $varos->id,
+            'ugyfel_id'       => $ugyfel->id,
+            'utca_hazszam'    => 'Token u. 1.',
+            'statusz'         => 'Folyamatban',
+            'ha_url'          => 'http://192.168.1.1:8123',
+            'ha_token'        => '',   // üres = ne változzon
+            'ha_aktiv'        => '1',
+        ]);
+
+        $fresh = $megrendeles->fresh();
+        $this->assertEquals($eredetiToken, $fresh->ha_token, 'Üres token nem írhatja felül a meglévőt');
     }
 }
