@@ -425,6 +425,10 @@
                            class="dashboard-nav-item {{ str_starts_with($route, 'cegadatok') ? 'nav-active' : '' }}">
                             <i class="fas fa-building"></i> Cégadatok
                         </a>
+                        <a href="{{ route('docs.index') }}"
+                           class="dashboard-nav-item {{ $route === 'docs.index' ? 'nav-active' : '' }}">
+                            <i class="fas fa-book"></i> Dokumentáció
+                        </a>
                         <a href="{{ route('beallitasok.index') }}"
                            class="dashboard-nav-item {{ $route === 'beallitasok.index' ? 'nav-active' : '' }}">
                             <i class="fas fa-sliders-h"></i> Beállítások

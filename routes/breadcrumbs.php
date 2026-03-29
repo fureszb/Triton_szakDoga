@@ -169,3 +169,8 @@ Breadcrumbs::for('beallitasok.index', function (BreadcrumbTrail $trail) {
     $trail->parent('home.index');
     $trail->push('Beállítások', route('beallitasok.index'));
 });
+
+Breadcrumbs::for('docs.index', function (BreadcrumbTrail $trail) {
+    $trail->parent('home.index');
+    $trail->push('Dokumentáció', route('docs.index'));
+});

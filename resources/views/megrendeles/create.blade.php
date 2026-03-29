@@ -243,15 +243,15 @@
         <div class="form-card-body">
             <div class="f-group">
                 <div class="f-label"><i class="fas fa-user"></i> Ügyfél <span class="req">*</span></div>
-                <select name="ugyfel_id" id="ugyfel_id" class="f-select">
-                    <option value="">— Válassz ügyfelet —</option>
+                <select name="ugyfel_id" id="ugyfel_id" class="f-select ugyfel-select">
+                    <option value="">— Keressen ügyfelet —</option>
                     @foreach ($ugyfelek as $ugyfel)
                         <option value="{{ $ugyfel->id }}"
                                 data-nev="{{ $ugyfel->nev }}"
                                 data-varos-id="{{ $ugyfel->varos_id }}"
                                 data-utca="{{ $ugyfel->szamlazasi_cim }}"
                                 {{ old('ugyfel_id') == $ugyfel->id ? 'selected' : '' }}>
-                            {{ $ugyfel->id }} – {{ $ugyfel->nev }}
+                            #{{ $ugyfel->id }} – {{ $ugyfel->nev }}
                         </option>
                     @endforeach
                 </select>
@@ -272,14 +272,10 @@
                 <div class="f-group">
                     <div class="f-label"><i class="fas fa-toggle-on"></i> Státusz <span class="req">*</span></div>
                     <select name="statusz" id="statusz" class="f-select">
-                        <option value="1" {{ old('statusz', '1') == '1' ? 'selected' : '' }}>
-                            🔄 Folyamatban
-                        </option>
-                        <option value="0" {{ old('statusz') == '0' ? 'selected' : '' }}>
-                            ✅ Befejezve
-                        </option>
+                        <option value="Folyamatban" {{ old('statusz', 'Folyamatban') == 'Folyamatban' ? 'selected' : '' }}>Folyamatban</option>
+                        <option value="Számlára vár" {{ old('statusz') == 'Számlára vár' ? 'selected' : '' }}>Számlára vár</option>
                     </select>
-                    <div class="f-hint">Megrendelés aktuális állapota</div>
+                    <div class="f-hint">A „Fizetésre vár" és „Befejezve" státuszt a rendszer automatikusan állítja.</div>
                 </div>
             </div>
 
@@ -436,29 +432,44 @@
 </form>
 
 <script>
-document.addEventListener('DOMContentLoaded', function () {
+$(function () {
+
+    // ── Select2: Ügyfél ──
+    $('#ugyfel_id').select2({
+        placeholder: '— Keressen ügyfelet —',
+        allowClear: true,
+        width: '100%',
+    });
+
+    // ── Select2: Anyagok (segédfüggvény, dinamikus sorokhoz is) ──
+    function initAnyagSelect2($el) {
+        $el.select2({
+            placeholder: '— Válassz anyagot —',
+            allowClear: true,
+            width: '100%',
+        });
+    }
+    initAnyagSelect2($('.anyagSelect'));
 
     // ── Ügyfél adatok átvitele ──
-    const ugyfelSelect  = document.getElementById('ugyfel_id');
     const matchCheckbox = document.getElementById('ugyfelAdatokMatch');
     const nevInput      = document.getElementById('megrendeles_nev');
-    const $varosSelect  = $('#varos-select-megrendeles-create'); // Select2 — jQuery kell
+    const $varosSelect  = $('#varos-select-megrendeles-create');
     const utcaInput     = document.getElementById('utca_hazszam');
 
     function fillCustomerData() {
-        const opt = ugyfelSelect.options[ugyfelSelect.selectedIndex];
-        if (opt && matchCheckbox.checked) {
-            nevInput.value  = opt.getAttribute('data-nev') || '';
-            utcaInput.value = opt.getAttribute('data-utca') || '';
-            // Select2-nél .val() + trigger('change') kell, nem .value
-            $varosSelect.val(opt.getAttribute('data-varos-id')).trigger('change');
+        const $opt = $('#ugyfel_id option:selected');
+        if ($opt.val() && matchCheckbox.checked) {
+            nevInput.value  = $opt.data('nev') || '';
+            utcaInput.value = $opt.data('utca') || '';
+            $varosSelect.val($opt.data('varos-id')).trigger('change');
         } else {
             nevInput.value  = '';
             utcaInput.value = '';
             $varosSelect.val(null).trigger('change');
         }
     }
-    ugyfelSelect.addEventListener('change', fillCustomerData);
+    $('#ugyfel_id').on('change', fillCustomerData);
     matchCheckbox.addEventListener('change', fillCustomerData);
 
     // ── Szerelők betöltése ──
@@ -484,25 +495,36 @@ document.addEventListener('DOMContentLoaded', function () {
     // ── Anyag sor klónozás ──
     const container = document.getElementById('anyagokContainer');
 
-    function getAnyagTemplate() {
-        return container.firstElementChild;
-    }
-
     document.getElementById('addAnyag').addEventListener('click', function () {
-        const newRow = getAnyagTemplate().cloneNode(true);
-        newRow.querySelector('.anyagSelect').selectedIndex = 0;
-        newRow.querySelector('input[type=number]').value = '';
+        const firstRow   = container.firstElementChild;
+        const $firstSel  = $(firstRow).find('.anyagSelect');
+
+        // Select2 destroy a template-en, hogy a clone ne vigye magával
+        $firstSel.select2('destroy');
+        const newRow = firstRow.cloneNode(true);
+        // Visszaállítjuk Select2-t az eredetin
+        initAnyagSelect2($firstSel);
+
+        // Új sor nullázása + Select2 init
+        const $newSel = $(newRow).find('.anyagSelect');
+        $newSel.val('');
+        $(newRow).find('input[type=number]').val('');
         container.appendChild(newRow);
+        initAnyagSelect2($newSel);
     });
 
     container.addEventListener('click', function (e) {
         const btn = e.target.closest('.removeAnyag');
         if (!btn) return;
-        if (container.querySelectorAll('.anyag-par').length > 1) {
-            btn.closest('.anyag-par').remove();
+        const rows = container.querySelectorAll('.anyag-par');
+        if (rows.length > 1) {
+            const row = btn.closest('.anyag-par');
+            $(row).find('.anyagSelect').select2('destroy');
+            row.remove();
         } else {
-            btn.closest('.anyag-par').querySelector('.anyagSelect').selectedIndex = 0;
-            btn.closest('.anyag-par').querySelector('input[type=number]').value = '';
+            const row = btn.closest('.anyag-par');
+            $(row).find('.anyagSelect').val(null).trigger('change');
+            row.querySelector('input[type=number]').value = '';
         }
     });
 });

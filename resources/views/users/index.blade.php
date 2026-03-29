@@ -32,6 +32,7 @@
                 <th>Név</th>
                 <th>Email</th>
                 <th>Szerepkör</th>
+                <th>Létrehozva</th>
                 <th>Műveletek</th>
             </tr>
         </thead>
@@ -49,6 +50,10 @@
                         @else
                             <span class="badge badge-done">Ügyfél</span>
                         @endif
+                    </td>
+                    <td style="white-space:nowrap;">
+                        <span style="font-size:12px;color:#334155;">{{ $user->created_at?->format('Y. m. d.') ?? '—' }}</span><br>
+                        <span style="font-size:10px;color:#94a3b8;">{{ $user->created_at?->format('H:i') }}</span>
                     </td>
                     <td>
                         <div class="table-actions">
@@ -71,7 +76,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="5">
+                    <td colspan="6">
                         <div class="empty-state">
                             <i class="fas fa-user-cog"></i>
                             <p>Nincsenek rögzített felhasználók.</p>

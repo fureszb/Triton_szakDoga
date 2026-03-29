@@ -32,13 +32,13 @@ return [
     ],
 
     'stripe' => [
-        'key'             => env('STRIPE_KEY'),
-        'secret'          => env('STRIPE_SECRET'),
-        'webhook_secret'  => env('STRIPE_WEBHOOK_SECRET'),
+        'key' => env('STRIPE_KEY'),
+        'secret' => env('STRIPE_SECRET'),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
     ],
 
     'billingo' => [
-        'api_key'  => env('BILLINGO_API_KEY'),
+        'api_key' => env('BILLINGO_API_KEY'),
         'block_id' => env('BILLINGO_BLOCK_ID'),
     ],
 

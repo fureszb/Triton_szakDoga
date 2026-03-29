@@ -37,6 +37,7 @@
                 <th>ID</th>
                 <th>Anyag neve</th>
                 <th>Mértékegység</th>
+                <th>Létrehozva</th>
                 <th>Műveletek</th>
             </tr>
         </thead>
@@ -46,6 +47,10 @@
                     <td><span class="table-id">#{{ $anyag->id }}</span></td>
                     <td><strong>{{ $anyag->nev }}</strong></td>
                     <td>{{ $anyag->mertekegyseg }}</td>
+                    <td style="white-space:nowrap;">
+                        <span style="font-size:12px;color:#334155;">{{ $anyag->created_at?->format('Y. m. d.') ?? '—' }}</span><br>
+                        <span style="font-size:10px;color:#94a3b8;">{{ $anyag->created_at?->format('H:i') }}</span>
+                    </td>
                     <td>
                         <div class="table-actions">
                             <a href="{{ route('anyagok.show', $anyag->id) }}" class="btn-view">
@@ -67,7 +72,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="4">
+                    <td colspan="5">
                         <div class="empty-state">
                             <i class="fas fa-boxes"></i>
                             <p>Nincsenek rögzített anyagok.</p>

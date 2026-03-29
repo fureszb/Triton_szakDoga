@@ -234,14 +234,13 @@
             <div class="f-group">
                 <div class="f-label"><i class="fas fa-toggle-on"></i> Státusz <span class="req">*</span></div>
                 <select name="statusz" id="statusz" class="f-select">
-                    <option value="1" {{ old('statusz', $megrendeles->statusz) == 1 ? 'selected' : '' }}>
-                        Folyamatban
-                    </option>
-                    <option value="0" {{ old('statusz', $megrendeles->statusz) == 0 ? 'selected' : '' }}>
-                        Befejezve
-                    </option>
+                    @foreach(['Folyamatban', 'Számlára vár', 'Fizetésre vár', 'Befejezve'] as $opt)
+                        <option value="{{ $opt }}" {{ old('statusz', $megrendeles->statusz) == $opt ? 'selected' : '' }}>
+                            {{ $opt }}
+                        </option>
+                    @endforeach
                 </select>
-                <div class="f-hint">„Befejezve" = aláírt szerződés</div>
+                <div class="f-hint">A „Fizetésre vár" és „Befejezve" státuszt a rendszer automatikusan állítja számla/fizetés alapján.</div>
             </div>
 
             {{-- Végösszeg és határidő a Számla rendszerben kezelendő --}}

@@ -185,6 +185,8 @@ class PaymentController extends Controller
                 'megjegyzes'        => 'Ügyfél által bejelentett átutalás – manuális jóváhagyás szükséges.',
             ]);
 
+            $szamla->update(['fizetesi_mod' => 'banki_atutalas']);
+
             FizetesAuditLog::naplo(
                 $szamla->szamla_id,
                 'fizetes_rogzitve',
@@ -273,8 +275,8 @@ class PaymentController extends Controller
                 ]
             );
 
-            // 2) Bizonylat státusz → fizetve
-            $fizetetBizonylat->update(['statusz' => 'fizetve']);
+            // 2) Bizonylat státusz → fizetve, fizetési mód rögzítve
+            $fizetetBizonylat->update(['statusz' => 'fizetve', 'fizetesi_mod' => 'stripe']);
 
             FizetesAuditLog::naplo(
                 $fizetetBizonylat->szamla_id,
@@ -312,11 +314,19 @@ class PaymentController extends Controller
             }
         });
 
+        $megrendeles->load('tobbSzamla')->frissitStatusz();
+
         // 5) Értesítő email az ügyfélnek (tranzakción kívül – email hiba ne rollbackelje a fizetést)
         $email = $megrendeles->ugyfel?->email;
         if ($email && $veglegSzamla) {
             try {
                 Mail::to($email)->send(new SzamlaKiallitasMail($veglegSzamla->fresh()));
+                FizetesAuditLog::naplo(
+                    $veglegSzamla->szamla_id,
+                    'ertesito_email_kuldve',
+                    ['uj' => ['email' => $email, 'tipus' => 'szamla_kiallitas', 'trigger' => 'stripe_success']],
+                    megrendelesId: $megrendeles->id
+                );
             } catch (\Throwable $e) {
                 Log::error('Számla értesítő email hiba: '.$e->getMessage());
             }
@@ -374,7 +384,7 @@ class PaymentController extends Controller
                         ]
                     );
 
-                    $fizetetBizonylat->update(['statusz' => 'fizetve']);
+                    $fizetetBizonylat->update(['statusz' => 'fizetve', 'fizetesi_mod' => 'stripe']);
 
                     // Végleges számla generálás díjbekérő esetén
                     if ($fizetetBizonylat->szamla_tipus === Szamla::TIPUS_DIJBEKERO) {
@@ -450,7 +460,7 @@ class PaymentController extends Controller
                 ]);
             }
 
-            $fizetetBizonylat->update(['statusz' => 'fizetve']);
+            $fizetetBizonylat->update(['statusz' => 'fizetve', 'fizetesi_mod' => 'banki_atutalas']);
 
             FizetesAuditLog::naplo(
                 $fizetetBizonylat->szamla_id,
@@ -488,11 +498,19 @@ class PaymentController extends Controller
             }
         });
 
+        $megrendeles->load('tobbSzamla')->frissitStatusz();
+
         // Email az ügyfélnek a végleges számlával
         $email = $megrendeles->ugyfel?->email;
         if ($email && $veglegSzamla) {
             try {
                 Mail::to($email)->send(new SzamlaKiallitasMail($veglegSzamla->fresh()));
+                FizetesAuditLog::naplo(
+                    $veglegSzamla->szamla_id,
+                    'ertesito_email_kuldve',
+                    ['uj' => ['email' => $email, 'tipus' => 'szamla_kiallitas', 'trigger' => 'manual_mark_paid']],
+                    megrendelesId: $megrendeles->id
+                );
             } catch (\Throwable $e) {
                 Log::error('Email hiba (manualMarkPaid): '.$e->getMessage());
             }

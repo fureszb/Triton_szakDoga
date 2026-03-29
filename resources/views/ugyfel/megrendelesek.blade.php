@@ -530,7 +530,7 @@
                 $szolgTipus = $megrendeles->munkak->map(fn($m) => $m->szolgaltatas?->tipus)->filter()->unique()->implode(', ');
                 // Fizetés
                 $ma = \Carbon\Carbon::today();
-                $hatarido = $megrendeles->FizetesiHatarido ? \Carbon\Carbon::parse($megrendeles->FizetesiHatarido) : null;
+                $hatarido = $megrendeles->payment_deadline ? \Carbon\Carbon::parse($megrendeles->payment_deadline) : null;
                 $napokHatra = $hatarido ? $ma->diffInDays($hatarido, false) : null;
                 if ($megrendeles->Fizetve) {
                     $payBadgeClass = 'fizetve'; $payBadgeIcon = 'fa-check-circle'; $payBadgeLabel = 'Fizetve';
@@ -706,7 +706,7 @@
                 $befDatumFmt = $befDatum ? \Carbon\Carbon::parse($befDatum)->format('Y. m. d.') : null;
                 // Fizetés
                 $ma2 = \Carbon\Carbon::today();
-                $hatarido2 = $megrendeles->FizetesiHatarido ? \Carbon\Carbon::parse($megrendeles->FizetesiHatarido) : null;
+                $hatarido2 = $megrendeles->payment_deadline ? \Carbon\Carbon::parse($megrendeles->payment_deadline) : null;
                 $napokHatra2 = $hatarido2 ? $ma2->diffInDays($hatarido2, false) : null;
                 if ($megrendeles->Fizetve) {
                     $payBadgeClass2 = 'fizetve'; $payBadgeIcon2 = 'fa-check-circle'; $payBadgeLabel2 = 'Fizetve';

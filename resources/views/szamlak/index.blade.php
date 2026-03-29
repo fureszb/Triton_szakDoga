@@ -268,6 +268,7 @@
             <th>Státusz</th>
             <th class="sz-hide-sm">Fizetési mód</th>
             <th class="sz-hide-sm">Billingo</th>
+            <th class="sz-hide-sm">Létrehozva</th>
             <th>Műveletek</th>
         </tr>
     </thead>
@@ -367,6 +368,10 @@
                         <i class="fas fa-exclamation-triangle"></i> Nincs kiállítva
                     </span>
                 @endif
+            </td>
+            <td class="sz-hide-sm" style="white-space:nowrap;">
+                <span style="font-size:12px;color:#334155;">{{ $sz->created_at?->format('Y. m. d.') ?? '—' }}</span><br>
+                <span style="font-size:10px;color:#94a3b8;">{{ $sz->created_at?->format('H:i') }}</span>
             </td>
             <td>
                 <div style="display:flex;gap:5px;flex-wrap:nowrap;">

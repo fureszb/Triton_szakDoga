@@ -113,6 +113,76 @@ class Megrendeles extends Model
         return $this->hasMany(FizetesEmlekeztetok::class, 'megrendeles_id', 'id');
     }
 
+    // ─── Automatikus státuszváltás ────────────────────────────────────────────
+    // Szabályok:
+    //   szamla(type=szamla) létezik + mind fizetve  → Befejezve
+    //   szamla létezik + nem mind fizetve            → Fizetésre vár
+    //   nincs szamla (vagy mind stornózva)           → visszaáll Számlára vár-ra
+    //                                                  (Folyamatban-t nem bántjuk)
+    public function frissitStatusz(): void
+    {
+        $szamlak = $this->tobbSzamla; // szamla_tipus = 'szamla', nem storno
+
+        if ($szamlak->isEmpty()) {
+            // Ha volt már szamla de mostantól nincs aktív → Számlára vár
+            if (in_array($this->statusz, ['Fizetésre vár', 'Befejezve'])) {
+                $this->update(['statusz' => 'Számlára vár']);
+            }
+            return;
+        }
+
+        $aktiv = $szamlak->where('statusz', '!=', 'stornozva');
+
+        if ($aktiv->isEmpty()) {
+            $this->update(['statusz' => 'Számlára vár']);
+            return;
+        }
+
+        $ujStatusz = $aktiv->every(fn ($s) => $s->statusz === 'fizetve')
+            ? 'Befejezve'
+            : 'Fizetésre vár';
+
+        if ($this->statusz !== $ujStatusz) {
+            $this->update(['statusz' => $ujStatusz]);
+        }
+    }
+
+    // ─── Kényelmi accessor – fizetendő számla/díjbekérő végösszege ───────────
+    // Díjbekérő elsőbbséget élvez a végleges számlával szemben
+    public function getVegosszegAttribute(): ?float
+    {
+        $aktiv = $this->osszesSzamla
+            ->whereNotIn('statusz', ['fizetve', 'stornozva'])
+            ->whereIn('szamla_tipus', ['dijbekero', 'szamla'])
+            ->sortBy(fn($sz) => $sz->szamla_tipus === 'dijbekero' ? 0 : 1)
+            ->first();
+
+        return $aktiv ? (float) $aktiv->brutto_osszeg : null;
+    }
+
+    // ─── Kényelmi accessor – fizetési határidő ────────────────────────────────
+    public function getPaymentDeadlineAttribute(): ?string
+    {
+        $aktiv = $this->osszesSzamla
+            ->whereNotIn('statusz', ['fizetve', 'stornozva'])
+            ->whereIn('szamla_tipus', ['dijbekero', 'szamla'])
+            ->sortBy(fn($sz) => $sz->szamla_tipus === 'dijbekero' ? 0 : 1)
+            ->first();
+
+        return $aktiv?->fizetesi_hatarido;
+    }
+
+    // ─── Kényelmi accessor – mikor fizette ki ─────────────────────────────────
+    public function getFizetveIdopontjaAttribute(): ?string
+    {
+        $fizetes = $this->fizetesek
+            ->where('statusz', 'fizetve')
+            ->sortByDesc('fizetes_idopontja')
+            ->first();
+
+        return $fizetes?->fizetes_idopontja;
+    }
+
     // ─── Kényelmi accessor – fizetve van-e? ───────────────────────────────────
     // Csak akkor igaz, ha MINDEN nem-stornó számla/díjbekérő fizetve van (és van legalább egy)
     public function getFizetveAttribute(): bool

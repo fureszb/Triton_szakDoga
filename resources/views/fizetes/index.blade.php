@@ -224,7 +224,8 @@
         @php
             $hatarido = $szamla->fizetesi_hatarido;
             $napok    = $hatarido ? $ma->diffInDays($hatarido, false) : null;
-            $sikerFiz = $szamla->fizetesek->where('statusz', 'fizetve')->first();
+            $sikerFiz    = $szamla->fizetesek->where('statusz', 'fizetve')->first();
+            $fuggoAtutal = $szamla->fizetesek->where('statusz', 'fuggoben')->where('fizetes_mod', 'banki_atutalas')->first();
 
             if ($szamla->statusz === 'fizetve') {
                 $badgeClass = 'fizetve';   $badgeIcon = 'fa-check-circle';   $badgeLabel = 'Fizetve';   $dueCls = 'pay-due-ok';
@@ -279,6 +280,12 @@
             <td class="pay-hide-sm">
                 @if($sikerFiz)
                     <span style="font-size:12px;color:#334155;">{{ $sikerFiz->fizetes_idopontja?->format('Y. m. d.') }}</span>
+                @elseif($fuggoAtutal)
+                    <span style="font-size:12px;color:#2563eb;">
+                        <i class="fas fa-clock" title="Átutalás bejelentve, admin jóváhagyásra vár"></i>
+                        {{ $fuggoAtutal->fizetes_idopontja?->format('Y. m. d.') }}
+                    </span>
+                    <br><span style="font-size:10px;color:#94a3b8;">bejelentve</span>
                 @else
                     <span style="color:#94a3b8;">—</span>
                 @endif

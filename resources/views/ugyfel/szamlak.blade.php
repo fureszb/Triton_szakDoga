@@ -254,6 +254,11 @@
                     <a href="{{ route('szamlak.download', $szamla->szamla_id) }}" class="sz-dl-btn">
                         <i class="fas fa-download"></i> Számla letöltése
                     </a>
+                    @if($szamla->statusz === 'fizetve')
+                        <span style="font-size:11px;color:#16a34a;background:#f0fdf4;padding:5px 11px;border-radius:6px;display:flex;align-items:center;gap:5px;border:1px solid #bbf7d0;">
+                            <i class="fas fa-check-circle"></i> Fizetve: {{ $fizDat }}
+                        </span>
+                    @endif
                 </div>
             </div>
         </div>
@@ -430,7 +435,25 @@
                         <a href="{{ route('szamlak.sajat.letoltes', $szamla->szamla_id) }}" class="sz-dl-btn">
                             <i class="fas fa-download"></i> Számla letöltése
                         </a>
+                        @if($isPaid)
+                            <span style="font-size:11px;color:#16a34a;background:#f0fdf4;padding:5px 11px;border-radius:6px;display:flex;align-items:center;gap:5px;border:1px solid #bbf7d0;">
+                                <i class="fas fa-check-circle"></i> Fizetve: {{ $fizDat }}
+                            </span>
+                        @elseif($fuggobenAtutalas)
+                            <span style="font-size:11px;color:#d97706;background:#fffbeb;padding:5px 11px;border-radius:6px;display:flex;align-items:center;gap:5px;border:1px solid #fde68a;">
+                                <i class="fas fa-clock"></i> Átutalás jóváhagyásra vár
+                            </span>
+                        @elseif($szamla->megrendeles_id)
+                            <a href="{{ route('payment.checkout', $szamla->megrendeles_id) }}"
+                               style="display:inline-flex;align-items:center;gap:6px;padding:7px 15px;border-radius:8px;font-size:12px;font-weight:700;color:#fff;background:linear-gradient(135deg,#e53e3e,#c53030);text-decoration:none;">
+                                <i class="fas fa-credit-card"></i> Fizetek
+                            </a>
+                        @endif
                     @elseif($isPaid)
+                        {{-- Fizetve, Billingo PDF még készül --}}
+                        <span style="font-size:11px;color:#16a34a;background:#f0fdf4;padding:5px 11px;border-radius:6px;display:flex;align-items:center;gap:5px;border:1px solid #bbf7d0;">
+                            <i class="fas fa-check-circle"></i> Fizetve: {{ $fizDat }}
+                        </span>
                         <span style="font-size:11px;color:#64748b;background:#f1f5f9;padding:5px 11px;border-radius:6px;display:flex;align-items:center;gap:5px;">
                             <i class="fas fa-hourglass-half" style="color:#c9a97a;"></i> Számla készül
                         </span>
@@ -438,14 +461,11 @@
                         <span style="font-size:11px;color:#d97706;background:#fffbeb;padding:5px 11px;border-radius:6px;display:flex;align-items:center;gap:5px;border:1px solid #fde68a;">
                             <i class="fas fa-clock"></i> Átutalás jóváhagyásra vár
                         </span>
-                    @else
-                        {{-- Online fizetési gomb --}}
-                        @if($szamla->megrendeles_id)
+                    @elseif(!$isPaid && $szamla->megrendeles_id)
                         <a href="{{ route('payment.checkout', $szamla->megrendeles_id) }}"
-                           style="display:inline-flex;align-items:center;gap:6px;padding:7px 15px;border-radius:8px;font-size:12px;font-weight:700;color:#fff;background:linear-gradient(135deg,#2563eb,#1d4ed8);text-decoration:none;">
-                            <i class="fas fa-credit-card"></i> Fizetés
+                           style="display:inline-flex;align-items:center;gap:6px;padding:7px 15px;border-radius:8px;font-size:12px;font-weight:700;color:#fff;background:linear-gradient(135deg,#e53e3e,#c53030);text-decoration:none;">
+                            <i class="fas fa-credit-card"></i> Fizetek
                         </a>
-                        @endif
                     @endif
                 </div>
             </div>

@@ -273,11 +273,17 @@
             <div class="info-row">
                 <div class="info-row-label"><i class="fas fa-toggle-on"></i> Státusz</div>
                 <div class="info-row-val">
-                    @if($megrendeles->statusz)
-                        <span class="badge-folyamatban"><i class="fas fa-spinner"></i> Folyamatban</span>
-                    @else
-                        <span class="badge-befejezve"><i class="fas fa-check"></i> Befejezve</span>
-                    @endif
+                    @php
+                        $sBadge = match($megrendeles->statusz) {
+                            'Befejezve'     => ['badge-done',          'fa-check-circle', 'Befejezve'],
+                            'Fizetésre vár' => ['badge-fizetesre-var', 'fa-clock',        'Fizetésre vár'],
+                            'Számlára vár'  => ['badge-szamlara-var',  'fa-file-invoice', 'Számlára vár'],
+                            default         => ['badge-active',        'fa-spinner',      'Folyamatban'],
+                        };
+                    @endphp
+                    <span class="badge {{ $sBadge[0] }}">
+                        <i class="fas {{ $sBadge[1] }}"></i> {{ $sBadge[2] }}
+                    </span>
                 </div>
             </div>
         </div>

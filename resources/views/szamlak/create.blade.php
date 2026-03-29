@@ -88,13 +88,14 @@
                 <div class="sc-3col">
                     <div class="sc-field">
                         <label class="sc-label">Megrendelés *</label>
-                        <select name="megrendeles_id" class="sc-select" required id="megrendelesSelect">
+                        <select name="megrendeles_id" required id="megrendelesSelect" style="width:100%">
                             <option value="">— Válassz megrendelést —</option>
                             @foreach($megrendelesek as $mr)
                                 <option value="{{ $mr->id }}"
+                                    data-search="#{{ $mr->id }} {{ $mr->megrendeles_nev }} {{ $mr->ugyfel?->nev }}"
                                     {{ (old('megrendeles_id', $megrendeles?->id) == $mr->id) ? 'selected' : '' }}>
-                                    #{{ $mr->id }} – {{ $mr->megrendeles_nev }}
-                                    @if($mr->ugyfel) ({{ $mr->ugyfel->nev }}) @endif
+                                    #{{ str_pad($mr->id, 4, '0', STR_PAD_LEFT) }} – {{ $mr->megrendeles_nev }}
+                                    @if($mr->ugyfel) · {{ $mr->ugyfel->nev }} @endif
                                 </option>
                             @endforeach
                         </select>
@@ -107,14 +108,6 @@
                         <select name="szamla_tipus" class="sc-select" required>
                             <option value="szamla"    {{ old('szamla_tipus', 'szamla')    === 'szamla'    ? 'selected' : '' }}>Számla</option>
                             <option value="dijbekero" {{ old('szamla_tipus', 'szamla')    === 'dijbekero' ? 'selected' : '' }}>Díjbekérő</option>
-                        </select>
-                    </div>
-                    <div class="sc-field">
-                        <label class="sc-label">Fizetési mód *</label>
-                        <select name="fizetesi_mod" class="sc-select" required>
-                            <option value="stripe"         {{ old('fizetesi_mod') === 'stripe'         ? 'selected' : '' }}>Bankkártya (Stripe)</option>
-                            <option value="banki_atutalas" {{ old('fizetesi_mod') === 'banki_atutalas' ? 'selected' : '' }}>Banki átutalás</option>
-                            <option value="keszpenz"       {{ old('fizetesi_mod') === 'keszpenz'       ? 'selected' : '' }}>Készpénz</option>
                         </select>
                     </div>
                 </div>
@@ -348,6 +341,77 @@ document.getElementById('addTetelBtn').addEventListener('click', () => addTetel(
     // Alapértelmezett 1 üres tétel
     addTetel();
 @endif
+</script>
+
+<style>
+.select2-container--default .select2-selection--single {
+    height: 38px; border-radius: 8px;
+    border: 1.5px solid #e2e8f0; background: #fff;
+    display: flex; align-items: center;
+}
+.select2-container--default .select2-selection--single .select2-selection__rendered {
+    line-height: 38px; font-size: 13px; color: #1e293b; padding-left: 12px;
+}
+.select2-container--default .select2-selection--single .select2-selection__arrow {
+    height: 36px;
+}
+.select2-container--default.select2-container--focus .select2-selection--single,
+.select2-container--default.select2-container--open .select2-selection--single {
+    border-color: #c9a97a;
+    box-shadow: 0 0 0 3px rgba(201,169,122,0.12);
+    outline: none;
+}
+.select2-dropdown {
+    border: 1.5px solid #c9a97a; border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.08); font-size: 13px;
+}
+.select2-container--default .select2-search--dropdown .select2-search__field {
+    border: 1.5px solid #e2e8f0; border-radius: 6px;
+    padding: 6px 10px; font-size: 13px; outline: none;
+}
+.select2-container--default .select2-search--dropdown .select2-search__field:focus {
+    border-color: #c9a97a;
+}
+.select2-container--default .select2-results__option--highlighted[aria-selected] {
+    background: #c9a97a; color: #fff;
+}
+.select2-results__option { padding: 8px 12px; }
+.select2-mr-id { font-size: 11px; font-weight: 700; color: #a07848; margin-right: 4px; }
+.select2-mr-ugyfel { font-size: 11px; color: #94a3b8; margin-left: 6px; }
+</style>
+
+<script>
+$(document).ready(function () {
+    $('#megrendelesSelect').select2({
+        placeholder: '— Válassz vagy keress megrendelést —',
+        allowClear: true,
+        language: {
+            noResults: function () { return 'Nincs találat'; },
+            searching: function () { return 'Keresés…'; },
+        },
+        matcher: function (params, data) {
+            if (!params.term || params.term.trim() === '') return data;
+            var term = params.term.toLowerCase();
+            var search = ($(data.element).data('search') || data.text || '').toLowerCase();
+            return search.indexOf(term) > -1 ? data : null;
+        },
+        templateResult: function (data) {
+            if (!data.id) return data.text;
+            var $el = $(data.element);
+            var full = $el.text().trim();
+            var parts = full.split('–');
+            var id   = parts[0] ? parts[0].trim() : '';
+            var rest = parts[1] ? parts[1].trim() : full;
+            var nameParts = rest.split('·');
+            var name   = nameParts[0] ? nameParts[0].trim() : rest;
+            var ugyfel = nameParts[1] ? nameParts[1].trim() : '';
+            return $('<span>')
+                .append($('<span class="select2-mr-id">').text(id))
+                .append($('<span>').text(name))
+                .append(ugyfel ? $('<span class="select2-mr-ugyfel">').text('· ' + ugyfel) : '');
+        },
+    });
+});
 </script>
 
 @endsection

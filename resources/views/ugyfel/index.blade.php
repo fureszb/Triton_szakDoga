@@ -38,6 +38,7 @@
                 <th>Név</th>
                 <th>Email</th>
                 <th>Telefonszám</th>
+                <th>Létrehozva</th>
                 <th>Műveletek</th>
             </tr>
         </thead>
@@ -48,6 +49,10 @@
                     <td><strong>{{ $u->nev }}</strong></td>
                     <td>{{ $u->email ?? '-' }}</td>
                     <td>{{ $u->telefonszam ?? '-' }}</td>
+                    <td style="white-space:nowrap;">
+                        <span style="font-size:12px;color:#334155;">{{ $u->created_at?->format('Y. m. d.') ?? '—' }}</span><br>
+                        <span style="font-size:10px;color:#94a3b8;">{{ $u->created_at?->format('H:i') }}</span>
+                    </td>
                     <td>
                         <div class="table-actions">
                             <a href="{{ route('ugyfel.show', ['id' => $u->id]) }}" class="btn-view">
@@ -69,7 +74,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="5">
+                    <td colspan="6">
                         <div class="empty-state">
                             <i class="fas fa-user-friends"></i>
                             <p>Nincsenek rögzített ügyfelek.</p>

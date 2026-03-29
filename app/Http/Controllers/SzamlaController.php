@@ -128,7 +128,6 @@ class SzamlaController extends Controller
             'kiallitas_datum' => 'required|date',
             'teljesites_datum' => 'required|date',
             'fizetesi_hatarido' => 'required|date|after_or_equal:kiallitas_datum',
-            'fizetesi_mod' => 'required|in:stripe,banki_atutalas,keszpenz',
             'megjegyzes' => 'nullable|string|max:1000',
             'tetelek' => 'required|array|min:1',
             'tetelek.*.tetel_tipus' => 'required|in:anyag,munkaora,egyeb',
@@ -156,7 +155,7 @@ class SzamlaController extends Controller
                 'kiallitas_datum' => $request->kiallitas_datum,
                 'teljesites_datum' => $request->teljesites_datum,
                 'fizetesi_hatarido' => $request->fizetesi_hatarido,
-                'fizetesi_mod' => $request->fizetesi_mod,
+                'fizetesi_mod' => null,
                 'megjegyzes' => $request->megjegyzes,
                 'statusz' => 'fuggoben',
             ]);
@@ -179,6 +178,8 @@ class SzamlaController extends Controller
 
             return $szamla;
         });
+
+        $megrendeles->load('tobbSzamla')->frissitStatusz();
 
         return redirect()->route('szamlak.show', $szamla)
             ->with('success', 'Számla sikeresen létrehozva.');
@@ -239,7 +240,7 @@ class SzamlaController extends Controller
 
         DB::transaction(function () use ($request, $szamla, $fizetesiMod, &$veglegSzamla) {
             $regi = $szamla->statusz;
-            $szamla->update(['statusz' => 'fizetve']);
+            $szamla->update(['statusz' => 'fizetve', 'fizetesi_mod' => $fizetesiMod]);
 
             // Ha az ügyfél korábban bejelentett átutalást (fuggoben rekord),
             // azt frissítjük fizettévé – nincs árva rekord az adatbázisban
@@ -308,10 +309,18 @@ class SzamlaController extends Controller
         if ($email && $veglegSzamla) {
             try {
                 Mail::to($email)->send(new SzamlaKiallitasMail($veglegSzamla->fresh()));
+                FizetesAuditLog::naplo(
+                    $veglegSzamla->szamla_id,
+                    'ertesito_email_kuldve',
+                    ['uj' => ['email' => $email, 'tipus' => 'szamla_kiallitas', 'trigger' => 'mark_as_paid']],
+                    megrendelesId: $szamla->megrendeles_id
+                );
             } catch (\Throwable $e) {
                 Log::error('Email hiba (markAsPaid): '.$e->getMessage());
             }
         }
+
+        $szamla->megrendeles->load('tobbSzamla')->frissitStatusz();
 
         $uzenet = $szamla->szamla_tipus === Szamla::TIPUS_DIJBEKERO
             ? 'Díjbekérő fizetve jelölve és végleges számla automatikusan kiállítva.'
@@ -371,6 +380,8 @@ class SzamlaController extends Controller
                 megrendelesId: $szamla->megrendeles_id
             );
         });
+
+        $szamla->megrendeles->load('tobbSzamla')->frissitStatusz();
 
         return back()->with('success', 'Stornó számla sikeresen kiállítva.');
     }

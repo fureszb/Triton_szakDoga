@@ -57,6 +57,7 @@
                 <th>Helyszín</th>
                 <th>Státusz</th>
                 <th>Számla / Díjbekérő</th>
+                <th>Létrehozva</th>
                 <th>Műveletek</th>
             </tr>
         </thead>
@@ -74,11 +75,17 @@
                         @endif
                     </td>
                     <td>
-                        @if($megrendeles->statusz)
-                            <span class="badge badge-active">Folyamatban</span>
-                        @else
-                            <span class="badge badge-done">Befejezve</span>
-                        @endif
+                        @php
+                            $sBadge = match($megrendeles->statusz) {
+                                'Befejezve'      => ['badge-done',          'fa-check-circle', 'Befejezve'],
+                                'Fizetésre vár'  => ['badge-fizetesre-var', 'fa-clock',        'Fizetésre vár'],
+                                'Számlára vár'   => ['badge-szamlara-var',  'fa-file-invoice', 'Számlára vár'],
+                                default          => ['badge-active',        'fa-spinner',      'Folyamatban'],
+                            };
+                        @endphp
+                        <span class="badge {{ $sBadge[0] }}">
+                            <i class="fas {{ $sBadge[1] }}"></i> {{ $sBadge[2] }}
+                        </span>
                     </td>
                     <td>
                         <div style="display:flex;flex-direction:column;gap:4px;">
@@ -108,6 +115,10 @@
                             @endif
                         </div>
                     </td>
+                    <td style="white-space:nowrap;">
+                        <span style="font-size:12px;color:#334155;">{{ $megrendeles->created_at?->format('Y. m. d.') ?? '—' }}</span><br>
+                        <span style="font-size:10px;color:#94a3b8;">{{ $megrendeles->created_at?->format('H:i') }}</span>
+                    </td>
                     <td>
                         <div class="table-actions">
                             <a href="{{ route('megrendeles.show', ['id' => $megrendeles->id]) }}" class="btn-view">
@@ -129,7 +140,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7">
+                    <td colspan="8">
                         <div class="empty-state">
                             <i class="fas fa-clipboard-list"></i>
                             <p>Nincsenek rögzített megrendelések.</p>

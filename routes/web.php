@@ -3,6 +3,7 @@
 use App\Http\Controllers\AnyagController;
 use App\Http\Controllers\BeallitasokController;
 use App\Http\Controllers\CegadatController;
+use App\Http\Controllers\DocsController;
 use App\Http\Controllers\EmlekeztetoController;
 use App\Http\Controllers\FizetesController;
 use App\Http\Controllers\HomeController;
@@ -96,6 +97,8 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/cegadatok', [CegadatController::class, 'edit'])->name('cegadatok.edit');
         Route::put('/cegadatok', [CegadatController::class, 'update'])->name('cegadatok.update');
+
+        Route::get('/dokumentacio', [DocsController::class, 'index'])->name('docs.index');
     });
     Route::middleware('can:access-uzletkoto')->group(function () {
     });

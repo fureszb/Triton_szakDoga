@@ -36,8 +36,8 @@ class MailController extends Controller
     public function sendMailWithPdf()
     {
         $megrendeles = Megrendeles::with([
-            'ugyfel', 'szolgaltatas', 'szerelo', 'felhasznaltAnyagok',
-            'felhasznaltAnyagok.anyag', 'munkak',
+            'ugyfel', 'ugyfel.varos', 'munkak', 'munkak.szerelo',
+            'munkak.szolgaltatas', 'felhasznaltAnyagok', 'felhasznaltAnyagok.anyag',
         ])->latest()->first();
 
         if (! $megrendeles) {

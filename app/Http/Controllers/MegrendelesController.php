@@ -48,7 +48,7 @@ class MegrendelesController extends Controller
     public function show($id)
     {
         $megrendeles = Megrendeles::with([
-            'ugyfel', 'szolgaltatas', 'szerelo',
+            'ugyfel',
             'felhasznaltAnyagok', 'felhasznaltAnyagok.anyag',
             'szamla.fizetesek',
         ])->find($id);
@@ -112,8 +112,9 @@ class MegrendelesController extends Controller
             'leiras' => 'nullable',
             'munkakezdes_idopontja' => 'required|date',
             'munkabefejezes_idopontja' => 'required|date|after:munkakezdes_idopontja',
-            'anyag_id' => 'required|exists:anyag,id',
-            'mennyiseg' => 'required|min:1',
+            'anyag_id' => 'nullable|array',
+            'anyag_id.*' => 'nullable|exists:anyag,id',
+            'mennyiseg' => 'nullable|array',
         ], [
             'megrendeles_nev.required' => 'A megrendelés nevének megadása kötelező.',
             'varos_id.required' => 'A város kiválasztása kötelező.',
@@ -130,10 +131,6 @@ class MegrendelesController extends Controller
             'munkabefejezes_idopontja.required' => 'A munka befejezésének időpontja kötelező.',
             'munkabefejezes_idopontja.date' => 'A munka befejezésének időpontja dátum formátumú kell legyen.',
             'munkabefejezes_idopontja.after' => 'A munka befejezés időpontja nem lehet korábbi, mint a munkakezdés.',
-            'anyag_id.required' => 'Az anyag kiválasztása kötelező.',
-            'anyag_id.exists' => 'A kiválasztott anyag nem létezik az adatbázisban.',
-            'mennyiseg.required' => 'A mennyiség megadása kötelező.',
-            'mennyiseg.min' => 'A mennyiségnek legalább 1-nek kell lennie.',
         ]);
 
         $megrendeles = new Megrendeles([
@@ -141,7 +138,7 @@ class MegrendelesController extends Controller
             'ugyfel_id' => $request->ugyfel_id,
             'utca_hazszam' => $request->input('utca_hazszam'),
             'varos_id' => $request->input('varos_id'),
-            'statusz' => $request->input('statusz', 1),
+            'statusz' => $request->input('statusz', 'Folyamatban'),
         ]);
         $megrendeles->save();
 
@@ -173,7 +170,7 @@ class MegrendelesController extends Controller
 
         if (is_array($anyagok) && is_array($mennyisegek)) {
             foreach ($anyagok as $index => $anyagId) {
-                if (isset($mennyisegek[$index])) {
+                if (!empty($anyagId) && isset($mennyisegek[$index]) && $mennyisegek[$index] > 0) {
                     FelhasznaltAnyag::create([
                         'munka_id' => $munka->id,
                         'anyag_id' => $anyagId,
@@ -199,10 +196,11 @@ class MegrendelesController extends Controller
             'leiras' => 'nullable',
             'munkakezdes_idopontja' => 'required|date',
             'munkabefejezes_idopontja' => 'required|date|after_or_equal:munkakezdes_idopontja',
-            'statusz' => 'required|boolean',
+            'statusz' => 'required|in:Folyamatban,Számlára vár,Fizetésre vár,Befejezve',
             'pdf_eleresi_ut' => 'nullable',
-            'anyag_id' => 'required|exists:anyag,id',
-            'mennyiseg' => 'required|min:1',
+            'anyag_id' => 'nullable|array',
+            'anyag_id.*' => 'nullable|exists:anyag,id',
+            'mennyiseg' => 'nullable|array',
         ], [
             'megrendeles_nev.required' => 'A megrendelés nevének megadása kötelező.',
             'varos_id.required' => 'A város kiválasztása kötelező.',
@@ -212,8 +210,6 @@ class MegrendelesController extends Controller
             'szerelo_id.required' => 'A szerelő kiválasztása kötelező.',
             'munkakezdes_idopontja.required' => 'A munkakezdés időpontjának megadása kötelező.',
             'munkabefejezes_idopontja.required' => 'A munka befejezésének időpontja kötelező.',
-            'anyag_id.required' => 'Az anyag kiválasztása kötelező.',
-            'mennyiseg.required' => 'A mennyiség megadása kötelező.',
         ]);
 
         $megrendeles = Megrendeles::findOrFail($id);
