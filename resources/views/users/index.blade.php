@@ -32,13 +32,14 @@
                 <th>Név</th>
                 <th>Email</th>
                 <th>Szerepkör</th>
+                <th>Létrehozva</th>
                 <th>Műveletek</th>
             </tr>
         </thead>
         <tbody>
             @forelse ($users as $user)
                 <tr>
-                    <td><span class="table-id">#{{ $user->User_ID }}</span></td>
+                    <td><span class="table-id">#{{ $user->id }}</span></td>
                     <td><strong>{{ $user->nev }}</strong></td>
                     <td>{{ $user->email }}</td>
                     <td>
@@ -50,15 +51,19 @@
                             <span class="badge badge-done">Ügyfél</span>
                         @endif
                     </td>
+                    <td style="white-space:nowrap;">
+                        <span style="font-size:12px;color:#334155;">{{ $user->created_at?->format('Y. m. d.') ?? '—' }}</span><br>
+                        <span style="font-size:10px;color:#94a3b8;">{{ $user->created_at?->format('H:i') }}</span>
+                    </td>
                     <td>
                         <div class="table-actions">
-                            <a href="{{ route('users.show', ['user' => $user->User_ID]) }}" class="btn-view">
+                            <a href="{{ route('users.show', ['user' => $user->id]) }}" class="btn-view">
                                 <i class="fas fa-eye"></i> Megtekint
                             </a>
-                            <a href="{{ route('users.edit', ['user' => $user->User_ID]) }}" class="btn-edit">
+                            <a href="{{ route('users.edit', ['user' => $user->id]) }}" class="btn-edit">
                                 <i class="fas fa-edit"></i> Szerkeszt
                             </a>
-                            <form class="form-delete" action="{{ route('users.destroy', ['user' => $user->User_ID]) }}" method="POST">
+                            <form class="form-delete" action="{{ route('users.destroy', ['user' => $user->id]) }}" method="POST">
                                 @csrf
                                 @method('DELETE')
                                 <button class="btn-delete" type="submit"
@@ -71,7 +76,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="5">
+                    <td colspan="6">
                         <div class="empty-state">
                             <i class="fas fa-user-cog"></i>
                             <p>Nincsenek rögzített felhasználók.</p>

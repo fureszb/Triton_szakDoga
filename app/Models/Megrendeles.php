@@ -4,54 +4,31 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use App\Models\Ugyfel;
 
 class Megrendeles extends Model
 {
     use HasFactory;
 
     protected $table = 'megrendeles';
-    protected $primaryKey = 'Megrendeles_ID';
+
+    // $primaryKey alapértelmezetten 'id'
     protected $fillable = [
-        'Ugyfel_ID', 'Varos_ID', 'Megrendeles_Nev', 'Utca_Hazszam', 'Statusz', 'Pdf_EleresiUt',
+        'ugyfel_id', 'varos_id', 'megrendeles_nev', 'utca_hazszam', 'statusz', 'pdf_eleresi_ut',
     ];
-
-
-
 
     public function ugyfel()
     {
-        return $this->belongsTo(Ugyfel::class, 'Ugyfel_ID');
+        return $this->belongsTo(Ugyfel::class, 'ugyfel_id');
     }
 
     public function varos()
     {
-        return $this->belongsTo(Varos::class, 'Varos_ID');
-    }
-
-    public function szolgaltatas()
-    {
-        return $this->belongsTo(Szolgaltatas::class, 'Szolgaltatas_ID');
-    }
-
-    public function szerelo()
-    {
-        return $this->belongsTo(Szerelo::class, 'Szerelo_ID');
-    }
-
-    public function anyag()
-    {
-        return $this->hasManyThrough(
-            Anyag::class,
-            FelhasznaltAnyag::class,
-            'Anyag_ID',
-            'Anyag_ID',
-        );
+        return $this->belongsTo(Varos::class, 'varos_id');
     }
 
     public function munkak()
     {
-        return $this->hasMany(Munka::class, 'Megrendeles_ID', 'Megrendeles_ID');
+        return $this->hasMany(Munka::class, 'megrendeles_id', 'id');
     }
 
     public function felhasznaltAnyagok()
@@ -59,24 +36,25 @@ class Megrendeles extends Model
         return $this->hasManyThrough(
             FelhasznaltAnyag::class,
             Munka::class,
-            'Megrendeles_ID',
-            'Munka_ID',
-            'Megrendeles_ID',
-            'Munka_ID'
+            'megrendeles_id',
+            'munka_id',
+            'id',
+            'id'
         );
     }
 
     public function create()
     {
         $ugyfelek = Ugyfel::all();
+
         return view('megrendeles.create', compact('ugyfelek'));
     }
 
     public function scopeSearch($query, $keyword)
     {
         return $query->where(function ($query) use ($keyword) {
-            $query->where('Megrendeles_Nev', 'LIKE', '%' . $keyword . '%')
-                ->orWhere('Megrendeles_ID', $keyword);
+            $query->where('megrendeles_nev', 'LIKE', '%'.$keyword.'%')
+                ->orWhere('id', $keyword);
         });
     }
 
@@ -85,45 +63,142 @@ class Megrendeles extends Model
     /** A megrendeléshez tartozó számla (1:1) */
     public function szamla()
     {
-        return $this->hasOne(Szamla::class, 'megrendeles_id', 'Megrendeles_ID')
-                    ->where('szamla_tipus', 'szamla');
+        return $this->hasOne(Szamla::class, 'megrendeles_id', 'id')
+            ->where('szamla_tipus', 'szamla');
     }
 
     /** Díjbekérő (ha van) */
     public function dijbekero()
     {
-        return $this->hasOne(Szamla::class, 'megrendeles_id', 'Megrendeles_ID')
-                    ->where('szamla_tipus', 'dijbekero');
+        return $this->hasOne(Szamla::class, 'megrendeles_id', 'id')
+            ->where('szamla_tipus', 'dijbekero');
     }
 
     /** Összes számla típus (számla + díjbekérő + stornó) */
     public function osszesSzamla()
     {
-        return $this->hasMany(Szamla::class, 'megrendeles_id', 'Megrendeles_ID');
+        return $this->hasMany(Szamla::class, 'megrendeles_id', 'id');
+    }
+
+    /** Összes szamla tipusu dokumentum (hasMany) */
+    public function tobbSzamla()
+    {
+        return $this->hasMany(Szamla::class, 'megrendeles_id', 'id')
+            ->where('szamla_tipus', 'szamla');
+    }
+
+    /** Összes dijbekero tipusu dokumentum (hasMany) */
+    public function tobbDijbekero()
+    {
+        return $this->hasMany(Szamla::class, 'megrendeles_id', 'id')
+            ->where('szamla_tipus', 'dijbekero');
     }
 
     /** Fizetési tranzakciók */
     public function fizetesek()
     {
-        return $this->hasMany(Fizetes::class, 'megrendeles_id', 'Megrendeles_ID');
+        return $this->hasMany(Fizetes::class, 'megrendeles_id', 'id');
     }
 
     /** Audit log */
     public function auditLog()
     {
-        return $this->hasMany(FizetesAuditLog::class, 'megrendeles_id', 'Megrendeles_ID')
-                    ->latest('created_at');
+        return $this->hasMany(FizetesAuditLog::class, 'megrendeles_id', 'id')
+            ->latest('created_at');
     }
 
     /** Emlékeztetők */
     public function emlekeztetok()
     {
-        return $this->hasMany(FizetesEmlekeztetok::class, 'megrendeles_id', 'Megrendeles_ID');
+        return $this->hasMany(FizetesEmlekeztetok::class, 'megrendeles_id', 'id');
+    }
+
+    // ─── Automatikus státuszváltás ────────────────────────────────────────────
+    // Szabályok:
+    //   szamla(type=szamla) létezik + mind fizetve  → Befejezve
+    //   szamla létezik + nem mind fizetve            → Fizetésre vár
+    //   nincs szamla (vagy mind stornózva)           → visszaáll Számlára vár-ra
+    //                                                  (Folyamatban-t nem bántjuk)
+    public function frissitStatusz(): void
+    {
+        $szamlak = $this->tobbSzamla; // szamla_tipus = 'szamla', nem storno
+
+        if ($szamlak->isEmpty()) {
+            // Ha volt már szamla de mostantól nincs aktív → Számlára vár
+            if (in_array($this->statusz, ['Fizetésre vár', 'Befejezve'])) {
+                $this->update(['statusz' => 'Számlára vár']);
+            }
+            return;
+        }
+
+        $aktiv = $szamlak->where('statusz', '!=', 'stornozva');
+
+        if ($aktiv->isEmpty()) {
+            $this->update(['statusz' => 'Számlára vár']);
+            return;
+        }
+
+        $ujStatusz = $aktiv->every(fn ($s) => $s->statusz === 'fizetve')
+            ? 'Befejezve'
+            : 'Fizetésre vár';
+
+        if ($this->statusz !== $ujStatusz) {
+            $this->update(['statusz' => $ujStatusz]);
+        }
+    }
+
+    // ─── Kényelmi accessor – fizetendő számla/díjbekérő végösszege ───────────
+    // Díjbekérő elsőbbséget élvez a végleges számlával szemben
+    public function getVegosszegAttribute(): ?float
+    {
+        $aktiv = $this->osszesSzamla
+            ->whereNotIn('statusz', ['fizetve', 'stornozva'])
+            ->whereIn('szamla_tipus', ['dijbekero', 'szamla'])
+            ->sortBy(fn($sz) => $sz->szamla_tipus === 'dijbekero' ? 0 : 1)
+            ->first();
+
+        return $aktiv ? (float) $aktiv->brutto_osszeg : null;
+    }
+
+    // ─── Kényelmi accessor – fizetési határidő ────────────────────────────────
+    public function getPaymentDeadlineAttribute(): ?string
+    {
+        $aktiv = $this->osszesSzamla
+            ->whereNotIn('statusz', ['fizetve', 'stornozva'])
+            ->whereIn('szamla_tipus', ['dijbekero', 'szamla'])
+            ->sortBy(fn($sz) => $sz->szamla_tipus === 'dijbekero' ? 0 : 1)
+            ->first();
+
+        return $aktiv?->fizetesi_hatarido;
+    }
+
+    // ─── Kényelmi accessor – mikor fizette ki ─────────────────────────────────
+    public function getFizetveIdopontjaAttribute(): ?string
+    {
+        $fizetes = $this->fizetesek
+            ->where('statusz', 'fizetve')
+            ->sortByDesc('fizetes_idopontja')
+            ->first();
+
+        return $fizetes?->fizetes_idopontja;
     }
 
     // ─── Kényelmi accessor – fizetve van-e? ───────────────────────────────────
+    // Csak akkor igaz, ha MINDEN nem-stornó számla/díjbekérő fizetve van (és van legalább egy)
     public function getFizetveAttribute(): bool
     {
-        return optional($this->szamla)->statusz === 'fizetve';
+        $aktivak = $this->osszesSzamla->where('szamla_tipus', '!=', 'storno');
+        return $aktivak->isNotEmpty() && $aktivak->every(fn($sz) => $sz->statusz === 'fizetve');
+    }
+
+    // ─── Kényelmi accessor – van-e függőben lévő (bejelentett) fizetés? ───────
+    public function getFuggobenFizetesAttribute(): bool
+    {
+        foreach ($this->osszesSzamla as $szamla) {
+            if ($szamla->statusz !== 'fizetve' && $szamla->fizetesek->where('statusz', 'fuggoben')->isNotEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 }

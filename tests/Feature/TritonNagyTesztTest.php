@@ -41,70 +41,72 @@ class TritonNagyTesztTest extends TestCase
     private function makeAdmin(): User
     {
         return User::create([
-            'nev'      => 'Teszt Admin',
-            'email'    => 'teszt_admin_' . uniqid() . '@triton.test',
+            'nev' => 'Teszt Admin',
+            'email' => 'teszt_admin_'.uniqid().'@triton.test',
             'password' => Hash::make('password'),
-            'role'     => 'Admin',
+            'role' => 'Admin',
         ]);
     }
 
     private function makeUzletkoto(): User
     {
         return User::create([
-            'nev'      => 'Teszt Uzletkoto',
-            'email'    => 'teszt_uzletkoto_' . uniqid() . '@triton.test',
+            'nev' => 'Teszt Uzletkoto',
+            'email' => 'teszt_uzletkoto_'.uniqid().'@triton.test',
             'password' => Hash::make('password'),
-            'role'     => 'Uzletkoto',
+            'role' => 'Uzletkoto',
         ]);
     }
 
     private function makeUgyfel(): User
     {
         return User::create([
-            'nev'      => 'Teszt Ugyfel',
-            'email'    => 'teszt_ugyfel_' . uniqid() . '@triton.test',
+            'nev' => 'Teszt Ugyfel',
+            'email' => 'teszt_ugyfel_'.uniqid().'@triton.test',
             'password' => Hash::make('password'),
-            'role'     => 'Ugyfel',
+            'role' => 'Ugyfel',
         ]);
     }
 
     private function getOrCreateVaros(): Varos
     {
-        return Varos::first() ?? Varos::create(['Nev' => 'Tesztváros', 'Irny_szam' => '1000']);
+        return Varos::first() ?? Varos::create(['nev' => 'Tesztváros', 'Irny_szam' => '1000']);
     }
 
     /**
-     * Egyedi Ugyfel_ID generálása (a tábla nem auto-increment)
-     * A legmagasabb meglévő ID + 1 + random szám, hogy párhuzamos futáskor ne ütközzön
+     * Egyedi id generálása (az ugyfel tábla nem auto-increment)
+     * A legmagasabb meglévő ID + rand, hogy párhuzamos futáskor ne ütközzön
      */
     private function nextUgyfelId(): int
     {
-        $max = \DB::table('ugyfel')->max('Ugyfel_ID') ?? 0;
-        return (int)$max + rand(1000, 9999);
+        $max = \DB::table('ugyfel')->max('id') ?? 0;
+
+        return (int) $max + rand(1000, 9999);
     }
 
     private function makeTestUgyfel(array $extra = []): Ugyfel
     {
-        $varos  = $this->getOrCreateVaros();
-        $email  = $extra['Email'] ?? ('teszt_ugyfel_' . uniqid() . '@test.hu');
-        $data   = array_merge([
-            'Ugyfel_ID'      => $this->nextUgyfelId(),
-            'Nev'            => 'Teszt Ügyfél ' . uniqid(),
-            'Email'          => $email,
-            'Telefonszam'    => '+36201234567',
-            'Varos_ID'       => $varos->Varos_ID,
-            'Szamlazasi_Nev' => 'Teszt Ügyfél Kft.',
-            'Szamlazasi_Cim' => 'Teszt utca 1.',
-            'Adoszam'        => '12345678-1-41',
+        $varos = $this->getOrCreateVaros();
+        $email = $extra['email'] ?? ('teszt_ugyfel_'.uniqid().'@test.hu');
+        $data = array_merge([
+            'id' => $this->nextUgyfelId(),
+            'nev' => 'Teszt Ügyfél '.uniqid(),
+            'email' => $email,
+            'telefonszam' => '+36201234567',
+            'varos_id' => $varos->id,
+            'szamlazasi_nev' => 'Teszt Ügyfél Kft.',
+            'szamlazasi_cim' => 'Teszt utca 1.',
+            'adoszam' => '12345678-1-41',
         ], $extra);
 
-        // Manuális INSERT, mert az Ugyfel_ID nem auto-increment → Eloquent lastInsertId() 0-t adna vissza
+        // Manuális INSERT, mert az id nem auto-increment az ugyfel táblán
+        // → Eloquent lastInsertId() 0-t adna vissza
         \DB::table('ugyfel')->insert(array_merge($data, [
             'created_at' => now(),
             'updated_at' => now(),
         ]));
 
-        return Ugyfel::where('Email', $data['Email'])->first();
+        return Ugyfel::where('email', $data['email'])->first();
     }
 
     private function makeMegrendeles(array $data): Megrendeles
@@ -136,7 +138,7 @@ class TritonNagyTesztTest extends TestCase
         $admin = $this->makeAdmin();
 
         $response = $this->post('/login', [
-            'email'    => $admin->email,
+            'email' => $admin->email,
             'password' => 'password',
         ]);
 
@@ -150,7 +152,7 @@ class TritonNagyTesztTest extends TestCase
         $uzletkoto = $this->makeUzletkoto();
 
         $this->post('/login', [
-            'email'    => $uzletkoto->email,
+            'email' => $uzletkoto->email,
             'password' => 'password',
         ]);
 
@@ -163,7 +165,7 @@ class TritonNagyTesztTest extends TestCase
         $ugyfel = $this->makeUgyfel();
 
         $this->post('/login', [
-            'email'    => $ugyfel->email,
+            'email' => $ugyfel->email,
             'password' => 'password',
         ]);
 
@@ -176,7 +178,7 @@ class TritonNagyTesztTest extends TestCase
         $admin = $this->makeAdmin();
 
         $response = $this->post('/login', [
-            'email'    => $admin->email,
+            'email' => $admin->email,
             'password' => 'rossz_jelszo',
         ]);
 
@@ -315,14 +317,14 @@ class TritonNagyTesztTest extends TestCase
     /** @test */
     public function admin_letud_hozni_uj_ugyfelet(): void
     {
-        $admin  = $this->makeAdmin();
-        $varos  = $this->getOrCreateVaros();
-        $nev    = 'Nagy Béla Teszt ' . uniqid();
+        $admin = $this->makeAdmin();
+        $varos = $this->getOrCreateVaros();
+        $nev = 'Nagy Béla Teszt '.uniqid();
 
         // A controller saját ID-generálással dolgozik – POST-on keresztül teszteljük
         // (az UgyfelController store() metódusa kezeli az ID-t)
-        $ugyfel = $this->makeTestUgyfel(['Nev' => $nev]);
-        $this->assertDatabaseHas('ugyfel', ['Nev' => $nev]);
+        $ugyfel = $this->makeTestUgyfel(['nev' => $nev]);
+        $this->assertDatabaseHas('ugyfel', ['nev' => $nev]);
     }
 
     /** @test */
@@ -331,39 +333,39 @@ class TritonNagyTesztTest extends TestCase
         $admin = $this->makeAdmin();
         $varos = $this->getOrCreateVaros();
 
-        // A controller update() végén User::findOrFail($ugyfel->User_ID) hívás van →
+        // A controller update() végén User::findOrFail($ugyfel->user_id) hívás van →
         // az ügyfélnek kell egy kapcsolt User rekord.
         // Friss User-t hozunk létre, majd az ügyfélt ahhoz kapcsoljuk.
         $linkedUser = User::create([
-            'nev'      => 'Linked Ugyfel User',
-            'email'    => 'linked_' . uniqid() . '@triton.test',
+            'nev' => 'Linked Ugyfel User',
+            'email' => 'linked_'.uniqid().'@triton.test',
             'password' => Hash::make('password'),
-            'role'     => 'Ugyfel',
+            'role' => 'Ugyfel',
         ]);
 
         $ugyfel = $this->makeTestUgyfel([
-            'User_ID' => $linkedUser->User_ID,
-            'Email'   => $linkedUser->email,
-            'Nev'     => 'Módosítandó Ügyfél',
+            'user_id' => $linkedUser->id,
+            'email' => $linkedUser->email,
+            'nev' => 'Módosítandó Ügyfél',
         ]);
 
         // Az email unique:users validáció egy NEW emailt kell kapjon,
         // hogy ne ütközzön a meglévő linked user emailjével.
-        $ujEmail = 'modositott_' . uniqid() . '@triton.test';
+        $ujEmail = 'modositott_'.uniqid().'@triton.test';
 
-        $response = $this->actingAs($admin)->put("/ugyfel/{$ugyfel->Ugyfel_ID}", [
-            'Ugyfel_ID' => $ugyfel->Ugyfel_ID,
-            'nev'       => 'Módosított Ügyfélnév',
-            'email'     => $ujEmail,
-            'telefon'   => '201234567',
-            'szamnev'   => 'Módosított Számlázási Név',
-            'szamcim'   => 'Módosított cím 1.',
-            'Varos_ID'  => $varos->Varos_ID,
-            'adoszam'   => null,
+        $response = $this->actingAs($admin)->put("/ugyfel/{$ugyfel->id}", [
+            'ugyfel_id' => $ugyfel->id,
+            'nev' => 'Módosított Ügyfélnév',
+            'email' => $ujEmail,
+            'telefon' => '201234567',
+            'szamnev' => 'Módosított Számlázási Név',
+            'szamcim' => 'Módosított cím 1.',
+            'varos_id' => $varos->id,
+            'adoszam' => null,
         ]);
 
         $response->assertRedirect();
-        $this->assertDatabaseHas('ugyfel', ['Ugyfel_ID' => $ugyfel->Ugyfel_ID, 'Nev' => 'Módosított Ügyfélnév']);
+        $this->assertDatabaseHas('ugyfel', ['id' => $ugyfel->id, 'nev' => 'Módosított Ügyfélnév']);
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -389,55 +391,55 @@ class TritonNagyTesztTest extends TestCase
     /** @test */
     public function megrendeles_statusz_mezot_hasznal_nem_alairt_e_t(): void
     {
-        $varos  = $this->getOrCreateVaros();
+        $varos = $this->getOrCreateVaros();
         $ugyfel = $this->makeTestUgyfel();
 
-        // Létrehozás: Statusz=1 (Folyamatban)
+        // Létrehozás: statusz=1 (Folyamatban)
         $megrendeles = $this->makeMegrendeles([
-            'Megrendeles_Nev' => 'Statusz Teszt Megrendelés',
-            'Ugyfel_ID'       => $ugyfel->Ugyfel_ID,
-            'Varos_ID'        => $varos->Varos_ID,
-            'Utca_Hazszam'    => 'Próba utca 1.',
-            'Statusz'         => 1,
+            'megrendeles_nev' => 'Statusz Teszt Megrendelés',
+            'ugyfel_id' => $ugyfel->id,
+            'varos_id' => $varos->id,
+            'utca_hazszam' => 'Próba utca 1.',
+            'statusz' => 1,
         ]);
 
-        // Ellenőrzés: Statusz oszlop létezik és értéke helyes
+        // Ellenőrzés: statusz oszlop létezik és értéke helyes
         $this->assertDatabaseHas('megrendeles', [
-            'Megrendeles_ID' => $megrendeles->Megrendeles_ID,
-            'Statusz'        => 1,
+            'id' => $megrendeles->id,
+            'statusz' => 1,
         ]);
 
         // Adatbázisban NEM szerepelhet Alairt_e (az oszlop átlett nevezve)
-        $raw     = (array) \DB::table('megrendeles')
-                              ->where('Megrendeles_ID', $megrendeles->Megrendeles_ID)
-                              ->first();
+        $raw = (array) \DB::table('megrendeles')
+            ->where('id', $megrendeles->id)
+            ->first();
         $columns = array_keys($raw);
 
-        $this->assertContains('Statusz', $columns, 'A Statusz oszlopnak létezni kell az adatbázisban');
+        $this->assertContains('statusz', $columns, 'A statusz oszlopnak létezni kell az adatbázisban');
         $this->assertNotContains('Alairt_e', $columns, 'Az Alairt_e oszlopnak már NEM szabad létezni – migráció sikeres');
     }
 
     /** @test */
     public function megrendeles_statusz_valtoztatasa_mukodik(): void
     {
-        $varos       = $this->getOrCreateVaros();
-        $ugyfel      = $this->makeTestUgyfel();
+        $varos = $this->getOrCreateVaros();
+        $ugyfel = $this->makeTestUgyfel();
 
         $megrendeles = $this->makeMegrendeles([
-            'Megrendeles_Nev' => 'Státusz Váltó Megrendelés',
-            'Ugyfel_ID'       => $ugyfel->Ugyfel_ID,
-            'Varos_ID'        => $varos->Varos_ID,
-            'Utca_Hazszam'    => 'Váltó köz 2.',
-            'Statusz'         => 1, // Folyamatban
+            'megrendeles_nev' => 'Státusz Váltó Megrendelés',
+            'ugyfel_id' => $ugyfel->id,
+            'varos_id' => $varos->id,
+            'utca_hazszam' => 'Váltó köz 2.',
+            'statusz' => 1, // Folyamatban
         ]);
 
         // Megváltoztatjuk 0-ra (Befejezve)
-        $megrendeles->update(['Statusz' => 0]);
-        $this->assertDatabaseHas('megrendeles', ['Megrendeles_ID' => $megrendeles->Megrendeles_ID, 'Statusz' => 0]);
+        $megrendeles->update(['statusz' => 0]);
+        $this->assertDatabaseHas('megrendeles', ['id' => $megrendeles->id, 'statusz' => 0]);
 
         // Visszaváltjuk 1-re (Folyamatban)
-        $megrendeles->update(['Statusz' => 1]);
-        $this->assertDatabaseHas('megrendeles', ['Megrendeles_ID' => $megrendeles->Megrendeles_ID, 'Statusz' => 1]);
+        $megrendeles->update(['statusz' => 1]);
+        $this->assertDatabaseHas('megrendeles', ['id' => $megrendeles->id, 'statusz' => 1]);
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -458,8 +460,8 @@ class TritonNagyTesztTest extends TestCase
         $admin = $this->makeAdmin();
 
         $response = $this->actingAs($admin)->post('/anyagok', [
-            'Nev'         => 'Teszt Kábel ' . uniqid(),
-            'Mertekegyseg' => 'm',
+            'nev' => 'Teszt Kábel '.uniqid(),
+            'mertekegyseg' => 'm',
         ]);
 
         $response->assertRedirect();
@@ -468,12 +470,12 @@ class TritonNagyTesztTest extends TestCase
     /** @test */
     public function admin_torolhet_anyagot(): void
     {
-        $admin  = $this->makeAdmin();
-        $anyag  = Anyag::create(['Nev' => 'Torlendo Anyag ' . uniqid(), 'Mertekegyseg' => 'db']);
+        $admin = $this->makeAdmin();
+        $anyag = Anyag::create(['nev' => 'Torlendo Anyag '.uniqid(), 'mertekegyseg' => 'db']);
 
-        $response = $this->actingAs($admin)->delete("/anyagok/{$anyag->Anyag_ID}");
+        $response = $this->actingAs($admin)->delete("/anyagok/{$anyag->id}");
         $response->assertRedirect();
-        $this->assertDatabaseMissing('anyag', ['Anyag_ID' => $anyag->Anyag_ID]);
+        $this->assertDatabaseMissing('anyag', ['id' => $anyag->id]);
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -494,23 +496,23 @@ class TritonNagyTesztTest extends TestCase
         $admin = $this->makeAdmin();
 
         $response = $this->actingAs($admin)->post('/szerelok', [
-            'Nev'         => 'Teszt Szerelő',
-            'Telefonszam' => '+36201112233',
+            'nev' => 'Teszt Szerelő',
+            'telefonszam' => '+36201112233',
         ]);
 
         $response->assertRedirect();
-        $this->assertDatabaseHas('szerelo', ['Nev' => 'Teszt Szerelő']);
+        $this->assertDatabaseHas('szerelo', ['nev' => 'Teszt Szerelő']);
     }
 
     /** @test */
     public function admin_torolhet_szerelot(): void
     {
-        $admin   = $this->makeAdmin();
-        $szerelo = Szerelo::create(['Nev' => 'Törlendő Szerelő', 'Telefonszam' => '+36209998877']);
+        $admin = $this->makeAdmin();
+        $szerelo = Szerelo::create(['nev' => 'Törlendő Szerelő', 'telefonszam' => '+36209998877']);
 
-        $response = $this->actingAs($admin)->delete("/szerelok/{$szerelo->Szerelo_ID}");
+        $response = $this->actingAs($admin)->delete("/szerelok/{$szerelo->id}");
         $response->assertRedirect();
-        $this->assertDatabaseMissing('szerelo', ['Szerelo_ID' => $szerelo->Szerelo_ID]);
+        $this->assertDatabaseMissing('szerelo', ['id' => $szerelo->id]);
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -523,8 +525,8 @@ class TritonNagyTesztTest extends TestCase
         $ugyfelUser = $this->makeUgyfel();
 
         $ugyfel = $this->makeTestUgyfel([
-            'User_ID' => $ugyfelUser->User_ID,
-            'Email'   => $ugyfelUser->email,
+            'user_id' => $ugyfelUser->id,
+            'email' => $ugyfelUser->email,
         ]);
 
         $response = $this->actingAs($ugyfelUser)->get('/ugyfel/megrendelesek');
@@ -566,19 +568,19 @@ class TritonNagyTesztTest extends TestCase
     /** @test */
     public function admin_megnyithatja_a_megrendeles_reszleteket(): void
     {
-        $admin  = $this->makeAdmin();
-        $varos  = $this->getOrCreateVaros();
+        $admin = $this->makeAdmin();
+        $varos = $this->getOrCreateVaros();
         $ugyfel = $this->makeTestUgyfel();
 
         $megrendeles = $this->makeMegrendeles([
-            'Megrendeles_Nev' => 'Show Teszt Megrendelés',
-            'Ugyfel_ID'       => $ugyfel->Ugyfel_ID,
-            'Varos_ID'        => $varos->Varos_ID,
-            'Utca_Hazszam'    => 'Show köz 1.',
-            'Statusz'         => 1,
+            'megrendeles_nev' => 'Show Teszt Megrendelés',
+            'ugyfel_id' => $ugyfel->id,
+            'varos_id' => $varos->id,
+            'utca_hazszam' => 'Show köz 1.',
+            'statusz' => 1,
         ]);
 
-        $response = $this->actingAs($admin)->get("/megrendeles/{$megrendeles->Megrendeles_ID}");
+        $response = $this->actingAs($admin)->get("/megrendeles/{$megrendeles->id}");
         $response->assertStatus(200);
         $response->assertSee('Show Teszt Megrendelés');
     }
@@ -678,23 +680,23 @@ class TritonNagyTesztTest extends TestCase
     /** @test */
     public function admin_torolhet_megrendelest(): void
     {
-        $admin  = $this->makeAdmin();
-        $varos  = $this->getOrCreateVaros();
+        $admin = $this->makeAdmin();
+        $varos = $this->getOrCreateVaros();
         $ugyfel = $this->makeTestUgyfel();
 
         $megrendeles = $this->makeMegrendeles([
-            'Megrendeles_Nev' => 'Törlendő Megrendelés',
-            'Ugyfel_ID'       => $ugyfel->Ugyfel_ID,
-            'Varos_ID'        => $varos->Varos_ID,
-            'Utca_Hazszam'    => 'Törlés köz 1.',
-            'Statusz'         => 1,
+            'megrendeles_nev' => 'Törlendő Megrendelés',
+            'ugyfel_id' => $ugyfel->id,
+            'varos_id' => $varos->id,
+            'utca_hazszam' => 'Törlés köz 1.',
+            'statusz' => 1,
         ]);
 
         $response = $this->actingAs($admin)
-            ->delete("/megrendeles/{$megrendeles->Megrendeles_ID}");
+            ->delete("/megrendeles/{$megrendeles->id}");
 
         $response->assertRedirect();
-        $this->assertDatabaseMissing('megrendeles', ['Megrendeles_ID' => $megrendeles->Megrendeles_ID]);
+        $this->assertDatabaseMissing('megrendeles', ['id' => $megrendeles->id]);
     }
 
     // ─────────────────────────────────────────────────────────────────────

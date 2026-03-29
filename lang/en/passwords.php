@@ -19,5 +19,4 @@ return [
     'token' => 'Ez a jelszó-visszaállító token érvénytelen.',
     'user' => 'Nem található felhasználó ezzel az e-mail címmel.',
 
-
 ];

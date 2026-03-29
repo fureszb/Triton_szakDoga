@@ -224,7 +224,8 @@
         @php
             $hatarido = $szamla->fizetesi_hatarido;
             $napok    = $hatarido ? $ma->diffInDays($hatarido, false) : null;
-            $sikerFiz = $szamla->fizetesek->where('statusz', 'fizetve')->first();
+            $sikerFiz    = $szamla->fizetesek->where('statusz', 'fizetve')->first();
+            $fuggoAtutal = $szamla->fizetesek->where('statusz', 'fuggoben')->where('fizetes_mod', 'banki_atutalas')->first();
 
             if ($szamla->statusz === 'fizetve') {
                 $badgeClass = 'fizetve';   $badgeIcon = 'fa-check-circle';   $badgeLabel = 'Fizetve';   $dueCls = 'pay-due-ok';
@@ -246,11 +247,11 @@
                 @endif
             </td>
             <td style="font-weight:500;">
-                {{ $szamla->megrendeles->Megrendeles_Nev ?? '—' }}
+                {{ $szamla->megrendeles->megrendeles_nev ?? '—' }}
                 <br><span style="font-size:10px;color:#94a3b8;">MR#{{ str_pad($szamla->megrendeles_id, 5, '0', STR_PAD_LEFT) }}</span>
             </td>
             <td class="pay-hide-sm" style="color:#64748b;">
-                {{ $szamla->megrendeles->ugyfel->Nev ?? '—' }}
+                {{ $szamla->megrendeles->ugyfel->nev ?? '—' }}
             </td>
             <td>
                 <span class="pay-amount">{{ number_format($szamla->brutto_osszeg, 0, ',', ' ') }} Ft</span>
@@ -279,6 +280,12 @@
             <td class="pay-hide-sm">
                 @if($sikerFiz)
                     <span style="font-size:12px;color:#334155;">{{ $sikerFiz->fizetes_idopontja?->format('Y. m. d.') }}</span>
+                @elseif($fuggoAtutal)
+                    <span style="font-size:12px;color:#2563eb;">
+                        <i class="fas fa-clock" title="Átutalás bejelentve, admin jóváhagyásra vár"></i>
+                        {{ $fuggoAtutal->fizetes_idopontja?->format('Y. m. d.') }}
+                    </span>
+                    <br><span style="font-size:10px;color:#94a3b8;">bejelentve</span>
                 @else
                     <span style="color:#94a3b8;">—</span>
                 @endif

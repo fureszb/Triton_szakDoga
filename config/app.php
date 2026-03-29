@@ -1,11 +1,8 @@
 <?php
 
+use Diglactic\Breadcrumbs\Breadcrumbs;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\ServiceProvider;
-use Barryvdh\DomPDF\ServiceProvider as DomPDFServiceProvider;
-use Barryvdh\DomPDF\Facade as PDF;
-use Diglactic\Breadcrumbs\Breadcrumbs;
-use Diglactic\Breadcrumbs\Generator as BreadcrumbTrail;
 
 return [
     /*

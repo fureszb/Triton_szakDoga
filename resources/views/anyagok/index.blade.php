@@ -37,24 +37,29 @@
                 <th>ID</th>
                 <th>Anyag neve</th>
                 <th>Mértékegység</th>
+                <th>Létrehozva</th>
                 <th>Műveletek</th>
             </tr>
         </thead>
         <tbody>
             @forelse ($anyagok as $anyag)
                 <tr>
-                    <td><span class="table-id">#{{ $anyag->Anyag_ID }}</span></td>
-                    <td><strong>{{ $anyag->Nev }}</strong></td>
-                    <td>{{ $anyag->Mertekegyseg }}</td>
+                    <td><span class="table-id">#{{ $anyag->id }}</span></td>
+                    <td><strong>{{ $anyag->nev }}</strong></td>
+                    <td>{{ $anyag->mertekegyseg }}</td>
+                    <td style="white-space:nowrap;">
+                        <span style="font-size:12px;color:#334155;">{{ $anyag->created_at?->format('Y. m. d.') ?? '—' }}</span><br>
+                        <span style="font-size:10px;color:#94a3b8;">{{ $anyag->created_at?->format('H:i') }}</span>
+                    </td>
                     <td>
                         <div class="table-actions">
-                            <a href="{{ route('anyagok.show', $anyag->Anyag_ID) }}" class="btn-view">
+                            <a href="{{ route('anyagok.show', $anyag->id) }}" class="btn-view">
                                 <i class="fas fa-eye"></i> Megtekint
                             </a>
-                            <a href="{{ route('anyagok.edit', $anyag->Anyag_ID) }}" class="btn-edit">
+                            <a href="{{ route('anyagok.edit', $anyag->id) }}" class="btn-edit">
                                 <i class="fas fa-edit"></i> Szerkeszt
                             </a>
-                            <form class="form-delete" action="{{ route('anyagok.destroy', $anyag->Anyag_ID) }}" method="POST">
+                            <form class="form-delete" action="{{ route('anyagok.destroy', $anyag->id) }}" method="POST">
                                 @csrf
                                 @method('DELETE')
                                 <button class="btn-delete" type="submit"
@@ -67,7 +72,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="4">
+                    <td colspan="5">
                         <div class="empty-state">
                             <i class="fas fa-boxes"></i>
                             <p>Nincsenek rögzített anyagok.</p>
