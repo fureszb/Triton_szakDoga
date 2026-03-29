@@ -1531,3 +1531,161 @@ h4.section-label::after { content:''; flex:1; height:1px; background: var(--slat
     .sc-card-header { padding: 11px 14px; }
     .sc-row { padding: 9px 14px; }
 }
+
+/* ============================================================
+   SZERELŐI MOBIL NÉZETOPTIMALIZÁLÁS
+   Töréspontok: 768px (tablet), 480px (telefon)
+   ============================================================ */
+
+/* ── Page header és toolbar ──────────────────────────────── */
+@media (max-width: 768px) {
+    .page-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+    }
+    .page-header h1 {
+        font-size: 17px;
+    }
+    .page-toolbar {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .page-toolbar .search-form-inline {
+        width: 100%;
+        order: 10;
+    }
+    .page-toolbar .search-form-inline input {
+        flex: 1;
+        min-width: 0;
+    }
+
+    /* ── Data table: vízszintes görgetés ─────────────────── */
+    .table-wrapper {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        border-radius: 10px;
+    }
+    .data-table {
+        min-width: 540px;
+    }
+    .data-table th,
+    .data-table td {
+        padding: 10px 10px;
+        font-size: 12px;
+    }
+
+    /* ── Akció gombok – nagyobb touch target mobilon ────── */
+    .btn-view, .btn-edit, .btn-delete {
+        padding: 7px 11px;
+        font-size: 12px;
+        min-height: 36px;
+    }
+    .btn-save, .btn-back {
+        padding: 9px 16px;
+        font-size: 13px;
+        min-height: 40px;
+    }
+
+    /* ── Show oldal header akciók ────────────────────────── */
+    .show-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+    }
+    .show-header-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        width: 100%;
+    }
+    .show-header-actions a,
+    .show-header-actions button,
+    .show-header-actions form {
+        flex: 1 1 auto;
+        min-width: 120px;
+        justify-content: center;
+        text-align: center;
+    }
+
+    /* ── Show grid: 1 oszlop mobilon ─────────────────────── */
+    .show-grid {
+        grid-template-columns: 1fr !important;
+    }
+    .show-card-full {
+        grid-column: 1 !important;
+    }
+
+    /* ── Info sorok – jobb olvashatóság ──────────────────── */
+    .info-row {
+        flex-direction: column;
+        gap: 2px;
+    }
+    .info-row-label {
+        min-width: auto;
+        font-size: 10px;
+    }
+    .info-row-val {
+        padding-left: 0;
+        font-size: 13px;
+    }
+
+    /* ── Megrendelés show: munkák subcard ────────────────── */
+    .munka-subcard {
+        padding: 12px 14px !important;
+    }
+
+    /* ── HA panel táblázat ────────────────────────────────── */
+    #ha-entitasok table {
+        font-size: 11px;
+    }
+    #ha-entitasok table th,
+    #ha-entitasok table td {
+        padding: 6px 8px;
+    }
+}
+
+/* ── Kisebb telefonok (480px alatt) ──────────────────────── */
+@media (max-width: 480px) {
+    .page-header h1 {
+        font-size: 15px;
+    }
+
+    /* Toolbar gombok egész szélesség */
+    .page-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .page-toolbar .add-btn,
+    .page-toolbar .sort-btn {
+        text-align: center;
+        justify-content: center;
+    }
+
+    /* Táblázatok extra görgetés */
+    .data-table {
+        min-width: 480px;
+    }
+    .data-table td,
+    .data-table th {
+        font-size: 11px;
+        padding: 8px 8px;
+    }
+
+    /* Form grid: 1 oszlop */
+    .form-grid {
+        grid-template-columns: 1fr !important;
+    }
+    .form-card-full {
+        grid-column: 1 !important;
+    }
+    .f-row {
+        grid-template-columns: 1fr !important;
+    }
+
+    /* Szerviz admin grid */
+    #ha-panel .show-card-header {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+}

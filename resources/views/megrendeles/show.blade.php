@@ -233,6 +233,9 @@
             <a href="{{ route('megrendeles.edit', ['megrendeles' => $mId]) }}" class="btn-edit">
                 <i class="fas fa-edit"></i> Szerkesztés
             </a>
+            <a href="{{ route('megrendeles.pdf-osszesito', $mId) }}" class="btn-view" target="_blank">
+                <i class="fas fa-file-pdf"></i> PDF összesítő
+            </a>
             <form method="POST" action="{{ route('megrendeles.resend-email', $mId) }}" style="display:inline;">
                 @csrf
                 <button type="submit"
@@ -497,6 +500,58 @@
         </div>
     </div>
 
+    {{-- Home Assistant állapot-panel (csak Admin/Uzletkoto) --}}
+    @if ($user->role !== 'Ugyfel')
+    <div class="show-card show-card-full" id="ha-panel">
+        <div class="show-card-header" style="background:linear-gradient(90deg,rgba(59,130,246,0.07) 0%,rgba(59,130,246,0.01) 100%);">
+            <div class="show-card-icon" style="background:rgba(59,130,246,0.15);color:#2563eb;">
+                <i class="fas fa-home"></i>
+            </div>
+            <div class="show-card-title">Home Assistant állapot</div>
+            <div style="margin-left:auto;display:flex;gap:8px;align-items:center;">
+                @if($megrendeles->ha_aktiv && $megrendeles->ha_url)
+                    <span id="ha-utolso-ellenorzes" style="font-size:11px;color:#94a3b8;">
+                        @if($megrendeles->ha_utolso_ellenorzes)
+                            Utolsó: {{ $megrendeles->ha_utolso_ellenorzes->format('Y-m-d H:i') }}
+                        @endif
+                    </span>
+                    <button id="ha-frissit-btn" onclick="haFrissit()"
+                        style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:7px;background:rgba(59,130,246,0.1);border:1.5px solid rgba(59,130,246,0.25);color:#2563eb;font-size:12px;font-weight:600;cursor:pointer;">
+                        <i class="fas fa-sync-alt" id="ha-frissit-icon"></i> Frissítés
+                    </button>
+                    <button onclick="haKapcsolatTest()"
+                        style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:7px;background:rgba(201,169,122,0.1);border:1.5px solid rgba(201,169,122,0.3);color:#a07848;font-size:12px;font-weight:600;cursor:pointer;">
+                        <i class="fas fa-plug"></i> Kapcsolat teszt
+                    </button>
+                @endif
+            </div>
+        </div>
+
+        <div id="ha-tartalom" style="padding:16px 18px;">
+            @if(! $megrendeles->ha_url)
+                <div style="color:#94a3b8;font-size:13px;">
+                    <i class="fas fa-info-circle" style="margin-right:6px;"></i>
+                    Nincs HA instance beállítva ennél a megrendelésnél.
+                    <a href="{{ route('megrendeles.edit', $megrendeles->id) }}" style="color:#a07848;font-weight:600;margin-left:6px;">
+                        Beállítás <i class="fas fa-arrow-right" style="font-size:10px;"></i>
+                    </a>
+                </div>
+            @elseif(! $megrendeles->ha_aktiv)
+                <div style="color:#94a3b8;font-size:13px;">
+                    <i class="fas fa-toggle-off" style="margin-right:6px;color:#dc2626;"></i>
+                    HA kapcsolat inaktív. Az állapotpanel kikapcsolt.
+                </div>
+            @else
+                <div id="ha-loading" style="display:flex;align-items:center;gap:10px;color:#64748b;font-size:13px;">
+                    <i class="fas fa-spinner fa-spin" style="color:#2563eb;"></i> Állapotok betöltése...
+                </div>
+                <div id="ha-hiba" style="display:none;padding:12px 14px;background:rgba(239,68,68,0.07);border:1px solid rgba(239,68,68,0.25);border-radius:8px;color:#dc2626;font-size:13px;"></div>
+                <div id="ha-entitasok" style="display:none;"></div>
+            @endif
+        </div>
+    </div>
+    @endif
+
     {{-- Felhasznált anyagok --}}
     <div class="show-card show-card-full">
         <div class="show-card-header">
@@ -533,6 +588,83 @@
         <i class="fas fa-clipboard-list"></i>
         <p>A megrendelés nem található.</p>
     </div>
+@endif
+
+@if($user->role !== 'Ugyfel' && $megrendeles->ha_aktiv && $megrendeles->ha_url)
+<script>
+const HA_STATUS_URL = '{{ route('ha.status', $megrendeles->id) }}';
+const HA_TEST_URL   = '{{ route('ha.test',   $megrendeles->id) }}';
+const HA_CSRF       = '{{ csrf_token() }}';
+
+function haFrissit() {
+    const icon    = document.getElementById('ha-frissit-icon');
+    const loading = document.getElementById('ha-loading');
+    const hibaDob = document.getElementById('ha-hiba');
+    const entDiv  = document.getElementById('ha-entitasok');
+
+    icon.classList.add('fa-spin');
+    loading.style.display = 'flex';
+    hibaDob.style.display = 'none';
+    entDiv.style.display  = 'none';
+
+    fetch(HA_STATUS_URL)
+        .then(r => r.json())
+        .then(data => {
+            loading.style.display = 'none';
+            icon.classList.remove('fa-spin');
+            if (! data.ok) {
+                hibaDob.innerHTML = '<i class="fas fa-exclamation-circle" style="margin-right:6px;"></i>' + data.hiba;
+                hibaDob.style.display = 'block';
+                return;
+            }
+            document.getElementById('ha-utolso-ellenorzes').textContent = 'Utolsó: ' + data.utolso;
+            let html = '<table style="width:100%;border-collapse:collapse;font-size:12.5px;">';
+            html += '<thead><tr style="background:#f1f5f9;">';
+            html += '<th style="text-align:left;padding:7px 10px;font-size:10px;text-transform:uppercase;letter-spacing:0.6px;color:#64748b;">Entitás</th>';
+            html += '<th style="text-align:left;padding:7px 10px;font-size:10px;text-transform:uppercase;letter-spacing:0.6px;color:#64748b;">Állapot</th>';
+            html += '<th style="text-align:left;padding:7px 10px;font-size:10px;text-transform:uppercase;letter-spacing:0.6px;color:#64748b;">Utolsó változás</th>';
+            html += '</tr></thead><tbody>';
+            data.allapotok.forEach((e, i) => {
+                const bg = i % 2 === 0 ? '#fff' : '#f8fafc';
+                const stColor = e.allapot === 'unavailable' || e.allapot === 'unknown'
+                    ? '#dc2626' : (e.allapot === 'on' ? '#16a34a' : '#334155');
+                html += `<tr style="background:${bg};border-bottom:1px solid #f1f5f9;">
+                    <td style="padding:8px 10px;">
+                        <div style="font-weight:600;color:#1e293b;">${e.baratnevu ?? e.entity_id}</div>
+                        <div style="font-size:10.5px;color:#94a3b8;">${e.entity_id}</div>
+                    </td>
+                    <td style="padding:8px 10px;font-weight:700;color:${stColor};">${e.allapot}</td>
+                    <td style="padding:8px 10px;color:#64748b;">${e.utolso_valtozas}</td>
+                </tr>`;
+            });
+            html += '</tbody></table>';
+            entDiv.innerHTML = html;
+            entDiv.style.display = 'block';
+        })
+        .catch(err => {
+            loading.style.display = 'none';
+            icon.classList.remove('fa-spin');
+            hibaDob.innerHTML = '<i class="fas fa-exclamation-circle" style="margin-right:6px;"></i>Hálózati hiba: ' + err.message;
+            hibaDob.style.display = 'block';
+        });
+}
+
+function haKapcsolatTest() {
+    fetch(HA_TEST_URL, { method: 'POST', headers: { 'X-CSRF-TOKEN': HA_CSRF, 'Accept': 'application/json' } })
+        .then(r => r.json())
+        .then(data => {
+            if (data.ok) {
+                alert('✓ Kapcsolat sikeres! HA verzió: ' + (data.version ?? 'ismeretlen'));
+            } else {
+                alert('✗ Kapcsolat sikertelen: ' + data.hiba);
+            }
+        })
+        .catch(() => alert('Hálózati hiba a teszt során.'));
+}
+
+// Auto-betöltés oldal megnyitásakor
+document.addEventListener('DOMContentLoaded', haFrissit);
+</script>
 @endif
 
 @endsection

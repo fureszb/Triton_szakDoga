@@ -343,6 +343,10 @@
                            class="dashboard-nav-item {{ $route === 'ugyfel.szamlak' ? 'nav-active' : '' }}">
                             <i class="fas fa-file-invoice"></i> Számlák
                         </a>
+                        <a href="{{ route('szerviz.index') }}"
+                           class="dashboard-nav-item {{ str_starts_with($route, 'szerviz') ? 'nav-active' : '' }}">
+                            <i class="fas fa-tools"></i> Szerviz
+                        </a>
                         <a href="{{ route('ugyfel.adataim') }}"
                            class="dashboard-nav-item {{ $route === 'ugyfel.adataim' ? 'nav-active' : '' }}">
                             <i class="fas fa-user"></i> Adataim
@@ -378,6 +382,10 @@
                            class="dashboard-nav-item {{ str_starts_with($route, 'emlekeztetok') ? 'nav-active' : '' }}">
                             <i class="fas fa-bell"></i> Emlékeztetők
                         </a>
+                        <a href="{{ route('szerviz.admin') }}"
+                           class="dashboard-nav-item {{ str_starts_with($route, 'szerviz') ? 'nav-active' : '' }}">
+                            <i class="fas fa-tools"></i> Szerviz
+                        </a>
                         <a href="{{ route('profile.edit') }}"
                            class="dashboard-nav-item {{ str_starts_with($route, 'profile') ? 'nav-active' : '' }}">
                             <i class="fas fa-user-circle"></i> Fiókom
@@ -408,6 +416,10 @@
                         <a href="{{ route('emlekeztetok.index') }}"
                            class="dashboard-nav-item {{ str_starts_with($route, 'emlekeztetok') ? 'nav-active' : '' }}">
                             <i class="fas fa-bell"></i> Emlékeztetők
+                        </a>
+                        <a href="{{ route('szerviz.admin') }}"
+                           class="dashboard-nav-item {{ str_starts_with($route, 'szerviz') ? 'nav-active' : '' }}">
+                            <i class="fas fa-tools"></i> Szerviz
                         </a>
                         <a href="{{ route('anyagok.index') }}"
                            class="dashboard-nav-item {{ str_starts_with($route, 'anyagok') ? 'nav-active' : '' }}">

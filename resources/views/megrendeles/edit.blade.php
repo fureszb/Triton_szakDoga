@@ -349,6 +349,46 @@
         </div>
     </div>
 
+    {{-- Home Assistant kapcsolat --}}
+    <div class="form-card form-card-full">
+        <div class="form-card-header">
+            <div class="form-card-header-icon"><i class="fas fa-home"></i></div>
+            <div class="form-card-title">Home Assistant kapcsolat</div>
+        </div>
+        <div class="form-card-body">
+            <div class="f-row">
+                <div class="f-group">
+                    <div class="f-label"><i class="fas fa-link"></i> HA Instance URL</div>
+                    <input type="url" name="ha_url" class="f-input"
+                           value="{{ old('ha_url', $megrendeles->ha_url) }}"
+                           placeholder="pl. http://192.168.1.100:8123">
+                    <div class="f-hint">Az ügyfél Home Assistant példányának elérési URL-je.</div>
+                </div>
+                <div class="f-group">
+                    <div class="f-label"><i class="fas fa-key"></i> Long-lived Access Token</div>
+                    <input type="password" name="ha_token" class="f-input" autocomplete="new-password"
+                           placeholder="{{ $megrendeles->ha_token ? '••••••••  (meglévő token – csak ha módosítani akarod)' : 'Illeszd be az új tokent' }}">
+                    <div class="f-hint">Ha üresen hagyod, a mentett token változatlan marad. A token titkosítva tárolódik.</div>
+                </div>
+            </div>
+            <div class="f-group">
+                <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;color:#334155;">
+                    <input type="hidden" name="ha_aktiv" value="0">
+                    <input type="checkbox" name="ha_aktiv" value="1"
+                           {{ old('ha_aktiv', $megrendeles->ha_aktiv) ? 'checked' : '' }}
+                           style="width:16px;height:16px;accent-color:#c9a97a;">
+                    <span><strong>HA kapcsolat aktív</strong> – ha bejelölve, a rendszer lekérdezi az állapotokat és fogadja a webhookokat</span>
+                </label>
+                @if ($megrendeles->ha_utolso_ellenorzes)
+                    <div class="f-hint" style="margin-top:6px;">
+                        <i class="fas fa-clock" style="color:#c9a97a;"></i>
+                        Utolsó állapotlekérés: {{ $megrendeles->ha_utolso_ellenorzes->format('Y-m-d H:i') }}
+                    </div>
+                @endif
+            </div>
+        </div>
+    </div>
+
     {{-- Anyagok --}}
     <div class="form-card form-card-full">
         <div class="form-card-header">

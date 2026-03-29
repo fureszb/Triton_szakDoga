@@ -621,3 +621,30 @@ a {
         display: inline;
     }
 }
+
+/* ── Szerelői mobil: navigáció és tartalom ───────────────── */
+@media (max-width: 480px) {
+
+    /* Sidebar nav elemek nagyobb touch target */
+    .dashboard-nav-item {
+        padding: 12px 18px;
+        font-size: 13px;
+        min-height: 44px;
+    }
+
+    /* Topbar kicsinyítés */
+    .dashboard-toolbar {
+        padding: 0 10px;
+    }
+
+    /* Main content padding csökkentés */
+    .dashboard-app {
+        padding: 12px;
+    }
+
+    /* Notifikáció doboz mobil */
+    .notif-dropdown {
+        width: calc(100vw - 20px);
+        right: -10px;
+    }
+}
