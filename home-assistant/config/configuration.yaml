@@ -48,6 +48,7 @@ sensor:
   - platform: triton_laravel
     megrendeles_id: !secret triton_megrendeles_id
     laravel_url: !secret triton_laravel_url
+    webhook_secret: !secret triton_webhook_secret
     scan_interval: 300
 
 # ── Titkosított változók (config/secrets.yaml fájlba kerülnek) ──────────────────

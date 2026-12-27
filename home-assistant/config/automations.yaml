@@ -17,14 +17,13 @@
       entity_id: alarm_control_panel.triton_riaszto
       state: armed_away
   action:
-    - service: rest_command.triton_webhook_kuldese
+    - service: triton_laravel.webhook
       data:
-        triton_url: !secret triton_laravel_url
-        megrendeles_id: !secret triton_megrendeles_id
         entity_id: "binary_sensor.mozgaserz_nappali"
         state: "on"
-        attributes: '{"trigger":"motion","zone":"nappali"}'
-        signature: "sha256=triton"
+        attributes:
+          trigger: "motion"
+          zone: "nappali"
 
 # ── 2. Ajtó/ablak nyitva maradt ─────────────────────────────────────────────────
 - id: triton_ajto_nyitva
@@ -36,14 +35,12 @@
       for:
         minutes: 5
   action:
-    - service: rest_command.triton_webhook_kuldese
+    - service: triton_laravel.webhook
       data:
-        triton_url: !secret triton_laravel_url
-        megrendeles_id: !secret triton_megrendeles_id
         entity_id: "binary_sensor.bejarati_ajto"
         state: "open_long"
-        attributes: '{"duration_minutes":5}'
-        signature: "sha256=triton"
+        attributes:
+          duration_minutes: 5
 
 # ── 3. HA induláskor ping a Laravel felé ────────────────────────────────────────
 - id: triton_ha_startup
@@ -53,10 +50,12 @@
       event: start
   action:
     - delay: "00:00:10"
-    - service: rest_command.triton_ha_ping
+    - service: triton_laravel.webhook
       data:
-        triton_url: !secret triton_laravel_url
-        megrendeles_id: !secret triton_megrendeles_id
+        entity_id: "system.ha_status"
+        state: "online"
+        attributes:
+          source: "ha_ping"
 
 # ── 4. Napi összefoglaló küldése ─────────────────────────────────────────────────
 - id: triton_napi_osszefoglalo
@@ -65,14 +64,12 @@
     - platform: time
       at: "23:55:00"
   action:
-    - service: rest_command.triton_webhook_kuldese
+    - service: triton_laravel.webhook
       data:
-        triton_url: !secret triton_laravel_url
-        megrendeles_id: !secret triton_megrendeles_id
         entity_id: "system.daily_summary"
         state: "summary"
-        attributes: "{{ '{\"date\":\"' + now().strftime('%Y-%m-%d') + '\"}' }}"
-        signature: "sha256=triton"
+        attributes:
+          date: "{{ now().strftime('%Y-%m-%d') }}"
 
 # ── 5. Riasztórendszer állapotváltozás → Laravel ────────────────────────────────
 - id: triton_riaszto_allapot
@@ -81,11 +78,9 @@
     - platform: state
       entity_id: alarm_control_panel.triton_riaszto
   action:
-    - service: rest_command.triton_webhook_kuldese
+    - service: triton_laravel.webhook
       data:
-        triton_url: !secret triton_laravel_url
-        megrendeles_id: !secret triton_megrendeles_id
         entity_id: "alarm_control_panel.triton_riaszto"
         state: "{{ trigger.to_state.state }}"
-        attributes: "{{ '{\"changed_by\":\"' + (trigger.to_state.attributes.changed_by | default('auto')) + '\"}' }}"
-        signature: "sha256=triton"
+        attributes:
+          changed_by: "{{ trigger.to_state.attributes.changed_by | default('auto') }}"

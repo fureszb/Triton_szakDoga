@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 class ModelAuditObserver
 {
     /** Ezek az értékek sosem kerülnek plaintext-ben a logba. */
-    private const MASZK = ['password', 'remember_token', 'ha_token', 'api_token'];
+    private const MASZK = ['password', 'remember_token', 'ha_token', 'ha_webhook_secret', 'api_token'];
 
     /** Ezek a modellek ki vannak zárva (önmaga + más audit táblák). */
     private const KIZART = [

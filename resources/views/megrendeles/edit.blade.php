@@ -193,7 +193,7 @@
 <form id="editForm" action="{{ route('megrendeles.update', $megrendeles->id) }}" method="POST">
 @csrf
 @method('PUT')
-<input type="hidden" name="munka_id" value="{{ $munka->id }}">
+<input type="hidden" name="munka_id" value="{{ $munka?->id }}">
 
 {{-- Azonosító sáv --}}
 <div class="edit-status-bar" style="margin-bottom:20px;">
@@ -303,6 +303,11 @@
             <div class="form-card-title">Munka adatai</div>
         </div>
         <div class="form-card-body">
+            @unless ($munka)
+                <div class="f-hint" style="margin-bottom:12px;">
+                    Ehhez a megrendeléshez még nincs munka rögzítve. Üresen hagyva a megrendelés munka nélkül mentődik.
+                </div>
+            @endunless
             <div class="f-row">
                 <div class="f-group">
                     <div class="f-label"><i class="fas fa-cogs"></i> Szolgáltatás <span class="req">*</span></div>
@@ -310,7 +315,7 @@
                         <option value="">— Válassz szolgáltatást —</option>
                         @foreach ($szolgaltatasok as $szo)
                             <option value="{{ $szo->id }}"
-                                    {{ old('szolgaltatas_id', $munka->szolgaltatas_id) == $szo->id ? 'selected' : '' }}>
+                                    {{ old('szolgaltatas_id', $munka?->szolgaltatas_id) == $szo->id ? 'selected' : '' }}>
                                 {{ $szo->tipus }}
                             </option>
                         @endforeach
@@ -322,7 +327,7 @@
                         <option value="">— Válassz szerelőt —</option>
                         @foreach ($szerelok as $szerelo)
                             <option value="{{ $szerelo->id }}"
-                                    {{ old('szerelo_id', $munka->szerelo_id) == $szerelo->id ? 'selected' : '' }}>
+                                    {{ old('szerelo_id', $munka?->szerelo_id) == $szerelo->id ? 'selected' : '' }}>
                                 {{ $szerelo->nev }}
                             </option>
                         @endforeach
@@ -370,6 +375,32 @@
                            placeholder="{{ $megrendeles->ha_token ? '••••••••  (meglévő token – csak ha módosítani akarod)' : 'Illeszd be az új tokent' }}">
                     <div class="f-hint">Ha üresen hagyod, a mentett token változatlan marad. A token titkosítva tárolódik.</div>
                 </div>
+            </div>
+            <div class="f-group">
+                <div class="f-label"><i class="fas fa-shield-alt"></i> Webhook-titok</div>
+                <div style="display:flex;gap:8px;">
+                    <input type="password" name="ha_webhook_secret" id="ha_webhook_secret" class="f-input"
+                           autocomplete="new-password" minlength="32" maxlength="128" pattern="[A-Za-z0-9_\-]+"
+                           title="Legalább 32 karakter: ékezet nélküli betű, szám, kötőjel vagy aláhúzás"
+                           placeholder="{{ $megrendeles->ha_webhook_secret ? '••••••••  (meglévő titok – csak ha módosítani akarod)' : 'Generálj egy új titkot' }}">
+                    <button type="button" id="haTitokGeneralas" class="btn-add-anyag" style="white-space:nowrap;">
+                        <i class="fas fa-random"></i> Generálás
+                    </button>
+                </div>
+                <div class="f-hint">
+                    Ugyanezt az értéket írd a Home Assistant <code>secrets.yaml</code> fájljába:
+                    <code>triton_webhook_secret</code>, a <code>triton_megrendeles_id</code> pedig <strong>{{ $megrendeles->id }}</strong> legyen.
+                    Mentés előtt másold ki, mert később nem jelenik meg újra. Ha üresen hagyod, a mentett titok változatlan marad.
+                </div>
+                <script>
+                    document.getElementById('haTitokGeneralas').addEventListener('click', function () {
+                        const mezo = document.getElementById('ha_webhook_secret');
+                        const bajtok = crypto.getRandomValues(new Uint8Array(32));
+                        mezo.value = Array.from(bajtok, b => b.toString(16).padStart(2, '0')).join('');
+                        mezo.type = 'text';
+                        mezo.select();
+                    });
+                </script>
             </div>
             <div class="f-group">
                 <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;color:#334155;">

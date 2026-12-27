@@ -162,11 +162,21 @@ class HaController extends Controller
 
     /**
      * HA szenzor összefoglaló – a custom_components/triton_laravel/sensor.py hívja.
-     * Publikus endpoint, HMAC védelem nincs (csak olvasható, nem érzékeny adat).
+     * HMAC-SHA256 védelem: X-HA-Signature-256 = a "GET /api/megrendeles/{id}/ha-summary"
+     * szöveg aláírása a megrendelés ha_webhook_secret értékével.
      */
-    public function summary(int $id)
+    public function summary(\Illuminate\Http\Request $request, int $id)
     {
-        $megrendeles = Megrendeles::with(['ugyfel', 'szervizBejelentesek'])->findOrFail($id);
+        $megrendeles = Megrendeles::with(['ugyfel', 'szervizBejelentesek'])->find($id);
+
+        // Azonos válasz minden hibára, hogy az azonosítók ne legyenek kitalálhatók
+        if (! $megrendeles?->ha_webhook_secret || ! HomeAssistantService::verifyWebhookSignature(
+            "GET /api/megrendeles/{$id}/ha-summary",
+            $request->header('X-HA-Signature-256', ''),
+            $megrendeles->ha_webhook_secret
+        )) {
+            return response()->json(['hiba' => 'Érvénytelen signature.'], 403);
+        }
 
         $nyitottSzerviz = 0;
         $szervizJegyek  = [];

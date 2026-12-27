@@ -6,6 +6,7 @@ Konfigurálás configuration.yaml-ban:
     - platform: triton_laravel
       megrendeles_id: 1
       laravel_url: "http://127.0.0.1:8000"
+      webhook_secret: !secret triton_webhook_secret
       scan_interval: 300
 
 Létrehozott szenzorok:
@@ -13,10 +14,16 @@ Létrehozott szenzorok:
   sensor.triton_szerviz_nyitott       – nyitott szervizjegyek száma
   sensor.triton_utolso_szinkron       – utolsó sikeres szinkronizáció időpontja
   sensor.triton_eszkozok_online       – online entitások száma
+
+Létrehozott szolgáltatás:
+  triton_laravel.webhook              – aláírt esemény küldése a Laravelnek
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import logging
 from datetime import datetime, timedelta
 from typing import Any
@@ -30,7 +37,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import CONF_URL, CONF_SCAN_INTERVAL
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
@@ -39,6 +46,7 @@ _LOGGER = logging.getLogger(__name__)
 
 CONF_MEGRENDELES_ID = "megrendeles_id"
 CONF_LARAVEL_URL    = "laravel_url"
+CONF_WEBHOOK_SECRET = "webhook_secret"
 
 DEFAULT_SCAN_INTERVAL = timedelta(minutes=5)
 TIMEOUT = 8
@@ -46,7 +54,16 @@ TIMEOUT = 8
 PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend({
     vol.Required(CONF_MEGRENDELES_ID): cv.positive_int,
     vol.Required(CONF_LARAVEL_URL): cv.string,
+    vol.Required(CONF_WEBHOOK_SECRET): cv.string,
     vol.Optional(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): cv.time_period,
+})
+
+DOMAIN          = "triton_laravel"
+SERVICE_WEBHOOK = "webhook"
+SERVICE_WEBHOOK_SCHEMA = vol.Schema({
+    vol.Required("entity_id"): cv.string,
+    vol.Required("state"): cv.string,
+    vol.Optional("attributes", default={}): dict,
 })
 
 
@@ -59,8 +76,13 @@ def setup_platform(
     megrendeles_id = config[CONF_MEGRENDELES_ID]
     laravel_url    = config[CONF_LARAVEL_URL].rstrip("/")
 
-    data = TritonLaravelData(laravel_url, megrendeles_id)
+    data = TritonLaravelData(laravel_url, megrendeles_id, config[CONF_WEBHOOK_SECRET])
     data.update()
+
+    def webhook_kuldese(call: ServiceCall) -> None:
+        data.send_webhook(dict(call.data))
+
+    hass.services.register(DOMAIN, SERVICE_WEBHOOK, webhook_kuldese, schema=SERVICE_WEBHOOK_SCHEMA)
 
     add_entities([
         TritonMegrendelesStatuszSensor(data),
@@ -75,18 +97,45 @@ def setup_platform(
 class TritonLaravelData:
     """Lekéri és tárolja a Laravel API válaszát."""
 
-    def __init__(self, base_url: str, megrendeles_id: int) -> None:
+    def __init__(self, base_url: str, megrendeles_id: int, webhook_secret: str) -> None:
         self._base_url      = base_url
         self._megrendeles_id = megrendeles_id
+        self._webhook_secret = webhook_secret
         self.data: dict[str, Any] = {}
         self.last_update: datetime | None = None
         self.ok: bool = False
 
+    def _sign(self, message: bytes) -> str:
+        """HMAC-SHA256 aláírás az X-HA-Signature-256 fejléchez."""
+        return "sha256=" + hmac.new(self._webhook_secret.encode(), message, hashlib.sha256).hexdigest()
+
+    def send_webhook(self, payload: dict[str, Any]) -> None:
+        """Esemény küldése a Laravelnek – pontosan az elküldött bájtokat írja alá."""
+        body = json.dumps(payload, default=str).encode()
+        try:
+            resp = requests.post(
+                f"{self._base_url}/webhooks/ha/{self._megrendeles_id}",
+                data=body,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-HA-Signature-256": self._sign(body),
+                },
+                timeout=TIMEOUT,
+            )
+            if not resp.ok:
+                _LOGGER.error("TRITON webhook elutasítva: HTTP %s", resp.status_code)
+        except requests.RequestException as err:
+            _LOGGER.error("TRITON webhook küldése sikertelen: %s", err)
+
     def update(self) -> None:
         """Szinkron lekérés – HA ütemezi a scan_interval alapján."""
-        url = f"{self._base_url}/api/megrendeles/{self._megrendeles_id}/ha-summary"
+        path = f"/api/megrendeles/{self._megrendeles_id}/ha-summary"
         try:
-            resp = requests.get(url, timeout=TIMEOUT)
+            resp = requests.get(
+                f"{self._base_url}{path}",
+                headers={"X-HA-Signature-256": self._sign(f"GET {path}".encode())},
+                timeout=TIMEOUT,
+            )
             if resp.ok:
                 self.data = resp.json()
                 self.last_update = datetime.now()
