@@ -187,15 +187,15 @@ class MegrendelesController extends Controller
     {
         $request->validate([
             'megrendeles_nev' => 'required',
-            'munka_id' => 'required',
+            'munka_id' => 'nullable',
             'utca_hazszam' => 'required',
             'varos_id' => 'required|exists:varos,id',
             'ugyfel_id' => 'required|exists:ugyfel,id',
-            'szolgaltatas_id' => 'required|exists:szolgaltatas,id',
-            'szerelo_id' => 'required|exists:szerelo,id',
+            'szolgaltatas_id' => 'nullable|exists:szolgaltatas,id',
+            'szerelo_id' => 'nullable|exists:szerelo,id',
             'leiras' => 'nullable',
-            'munkakezdes_idopontja' => 'required|date',
-            'munkabefejezes_idopontja' => 'required|date|after_or_equal:munkakezdes_idopontja',
+            'munkakezdes_idopontja' => 'nullable|date',
+            'munkabefejezes_idopontja' => 'nullable|date|after_or_equal:munkakezdes_idopontja',
             'statusz' => 'required|in:Folyamatban,Számlára vár,Fizetésre vár,Befejezve',
             'pdf_eleresi_ut' => 'nullable',
             'ha_url'         => 'nullable|url|max:500',
@@ -209,10 +209,8 @@ class MegrendelesController extends Controller
             'varos_id.required' => 'A város kiválasztása kötelező.',
             'utca_hazszam.required' => 'Az utca és házszám megadása kötelező.',
             'ugyfel_id.required' => 'Az ügyfél azonosítójának megadása kötelező.',
-            'szolgaltatas_id.required' => 'A szolgáltatás kiválasztása kötelező.',
-            'szerelo_id.required' => 'A szerelő kiválasztása kötelező.',
-            'munkakezdes_idopontja.required' => 'A munkakezdés időpontjának megadása kötelező.',
-            'munkabefejezes_idopontja.required' => 'A munka befejezésének időpontja kötelező.',
+            'szolgaltatas_id.exists' => 'A kiválasztott szolgáltatás nem létezik.',
+            'szerelo_id.exists' => 'A kiválasztott szerelő nem létezik.',
         ]);
 
         $megrendeles = Megrendeles::findOrFail($id);
@@ -233,22 +231,24 @@ class MegrendelesController extends Controller
 
         $megrendeles->update($alapAdatok);
 
-        $munka = Munka::findOrFail($request->input('munka_id'));
-        $munka->update($request->only([
-            'szerelo_id', 'szolgaltatas_id', 'leiras', 'munkakezdes_idopontja', 'munkabefejezes_idopontja',
-        ]));
+        if ($request->filled('munka_id')) {
+            $munka = Munka::findOrFail($request->input('munka_id'));
+            $munka->update($request->only([
+                'szerelo_id', 'szolgaltatas_id', 'leiras', 'munkakezdes_idopontja', 'munkabefejezes_idopontja',
+            ]));
 
-        FelhasznaltAnyag::where('munka_id', $munka->id)->delete();
+            FelhasznaltAnyag::where('munka_id', $munka->id)->delete();
 
-        $anyagok = $request->input('anyag_id');
-        $mennyisegek = $request->input('mennyiseg');
-        foreach ($anyagok as $index => $anyagId) {
-            if (! empty($anyagId) && isset($mennyisegek[$index])) {
-                FelhasznaltAnyag::create([
-                    'munka_id' => $munka->id,
-                    'anyag_id' => $anyagId,
-                    'mennyiseg' => $mennyisegek[$index],
-                ]);
+            $anyagok = $request->input('anyag_id', []);
+            $mennyisegek = $request->input('mennyiseg', []);
+            foreach ($anyagok as $index => $anyagId) {
+                if (! empty($anyagId) && isset($mennyisegek[$index])) {
+                    FelhasznaltAnyag::create([
+                        'munka_id' => $munka->id,
+                        'anyag_id' => $anyagId,
+                        'mennyiseg' => $mennyisegek[$index],
+                    ]);
+                }
             }
         }
 

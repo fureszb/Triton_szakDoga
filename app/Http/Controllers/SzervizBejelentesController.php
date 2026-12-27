@@ -70,7 +70,7 @@ class SzervizBejelentesController extends Controller
         }
 
         $request->validate([
-            'megrendeles_id' => 'required|exists:megrendeles,Megrendeles_ID',
+            'megrendeles_id' => 'required|exists:megrendeles,id',
             'cim'            => 'required|string|max:255',
             'leiras'         => 'required|string|max:3000',
             'prioritas'      => 'required|in:normal,surgos',
@@ -81,9 +81,13 @@ class SzervizBejelentesController extends Controller
         ]);
 
         // Ellenőrzés: a megrendelés valóban az ügyfélé
-        $megrendeles = Megrendeles::where('Megrendeles_ID', $request->megrendeles_id)
+        $megrendeles = Megrendeles::where('id', $request->megrendeles_id)
             ->where('ugyfel_id', $ugyfel->id)
-            ->firstOrFail();
+            ->first();
+
+        if (! $megrendeles) {
+            abort(403);
+        }
 
         $bejelentes = SzervizBejelentes::create([
             'megrendeles_id' => $megrendeles->id,

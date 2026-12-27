@@ -1,0 +1,38 @@
+# ── TRITON SECURITY – REST parancsok a Laravel alkalmazás felé ─────────────────
+# Használat pl. automatizációból: service: rest_command.triton_webhook_kuldese
+
+# Állapotváltozás értesítése a Laravel webhook endpointján keresztül
+triton_webhook_kuldese:
+  url: "{{ triton_url }}/webhooks/ha/{{ megrendeles_id }}"
+  method: POST
+  headers:
+    Content-Type: application/json
+    X-HA-Signature-256: "{{ signature }}"
+  payload: '{"entity_id":"{{ entity_id }}","state":"{{ state }}","attributes":{{ attributes }}}'
+  content_type: "application/json"
+
+# Szervizbejelentés küldése a TRITON webalkalmazásnak
+triton_szerviz_bejelentes:
+  url: !secret triton_laravel_url
+  method: POST
+  headers:
+    Content-Type: application/json
+    X-Triton-Source: homeassistant
+  payload: >
+    {
+      "megrendeles_id": "{{ megrendeles_id }}",
+      "cim": "{{ cim }}",
+      "leiras": "{{ leiras }}",
+      "prioritas": "{{ prioritas | default('normal') }}"
+    }
+  content_type: "application/json"
+
+# HA online/offline státusz frissítése
+triton_ha_ping:
+  url: "{{ triton_url }}/webhooks/ha/{{ megrendeles_id }}"
+  method: POST
+  headers:
+    Content-Type: application/json
+    X-HA-Signature-256: "sha256=ping"
+  payload: '{"entity_id":"system.ha_status","state":"online","attributes":{"source":"ha_ping"}}'
+  content_type: "application/json"

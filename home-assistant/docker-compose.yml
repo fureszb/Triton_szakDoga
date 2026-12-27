@@ -1,0 +1,40 @@
+# ─── TRITON SECURITY – Home Assistant Stack ───────────────────────────────────
+# Indítás: docker compose up -d
+# HA felület: http://localhost:8123
+# Leállítás: docker compose down
+
+services:
+
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: triton-homeassistant
+    restart: unless-stopped
+    privileged: true
+    # network_mode: host csak Linux-on működik – Windows Docker Desktop port map-et igényel
+    ports:
+      - "8123:8123"
+
+    volumes:
+      - ./config:/config        # HA konfiguráció (themes, automations, stb.)
+      # /etc/localtime nem létezik Windowson – TZ env változóval kezeljük
+
+    environment:
+      - TZ=${TZ:-Europe/Budapest}
+
+    labels:
+      - "com.triton.app=homeassistant"
+      - "com.triton.version=1.0"
+
+  # ── Opcionális: Nginx reverse proxy SSL-lel ──────────────────────────────────
+  # nginx:
+  #   image: nginx:alpine
+  #   container_name: triton-ha-proxy
+  #   restart: unless-stopped
+  #   ports:
+  #     - "443:443"
+  #     - "80:80"
+  #   volumes:
+  #     - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+  #     - ./nginx/certs:/etc/nginx/certs:ro
+  #   depends_on:
+  #     - homeassistant

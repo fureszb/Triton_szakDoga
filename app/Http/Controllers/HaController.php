@@ -16,8 +16,6 @@ class HaController extends Controller
     {
         $megrendeles = Megrendeles::findOrFail($id);
 
-        $this->authorize('view', $megrendeles);
-
         $eredmeny = HomeAssistantService::getStates($megrendeles);
 
         if (! $eredmeny['ok']) {
@@ -31,7 +29,7 @@ class HaController extends Controller
             return response()->json([
                 'ok'    => false,
                 'hiba'  => $eredmeny['hiba'],
-            ], 422);
+            ]);
         }
 
         // Csak a lényeges mezőket küldjük a frontendre – token soha nem megy ki
@@ -133,8 +131,6 @@ class HaController extends Controller
     {
         $megrendeles = Megrendeles::findOrFail($id);
 
-        $this->authorize('update', $megrendeles);
-
         if (! $megrendeles->ha_url || ! $megrendeles->ha_token) {
             return response()->json(['ok' => false, 'hiba' => 'Nincs mentett HA URL vagy token.'], 422);
         }
@@ -155,6 +151,47 @@ class HaController extends Controller
             $eredmeny
         );
 
-        return response()->json($eredmeny);
+        return response()->json([
+            'ok'      => $eredmeny['ok'],
+            'message' => $eredmeny['ok']
+                ? 'Kapcsolat sikeres. Verzió: ' . ($eredmeny['version'] ?? '?')
+                : ($eredmeny['hiba'] ?? 'Kapcsolat sikertelen.'),
+            'version' => $eredmeny['version'] ?? null,
+        ]);
+    }
+
+    /**
+     * HA szenzor összefoglaló – a custom_components/triton_laravel/sensor.py hívja.
+     * Publikus endpoint, HMAC védelem nincs (csak olvasható, nem érzékeny adat).
+     */
+    public function summary(int $id)
+    {
+        $megrendeles = Megrendeles::with(['ugyfel', 'szervizBejelentesek'])->findOrFail($id);
+
+        $nyitottSzerviz = 0;
+        $szervizJegyek  = [];
+
+        if ($megrendeles->relationLoaded('szervizBejelentesek')) {
+            $nyitott = $megrendeles->szervizBejelentesek
+                ->whereNotIn('statusz', ['megoldva', 'lezarva']);
+            $nyitottSzerviz = $nyitott->count();
+            $szervizJegyek  = $nyitott->map(fn ($s) => [
+                'id'       => $s->id,
+                'cim'      => $s->cim,
+                'prioritas'=> $s->prioritas,
+                'statusz'  => $s->statusz,
+            ])->values()->toArray();
+        }
+
+        return response()->json([
+            'megrendeles_id'  => $megrendeles->id,
+            'megrendeles_nev' => $megrendeles->megrendeles_nev,
+            'statusz'         => $megrendeles->statusz,
+            'ugyfel_nev'      => $megrendeles->ugyfel?->nev,
+            'ha_aktiv'        => (bool) $megrendeles->ha_aktiv,
+            'nyitott_szerviz' => $nyitottSzerviz,
+            'szervizjegyek'   => $szervizJegyek,
+            'sync_at'         => now()->toIso8601String(),
+        ]);
     }
 }

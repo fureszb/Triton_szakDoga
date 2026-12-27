@@ -1,0 +1,54 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+#  TRITON SECURITY – Home Assistant konfiguráció
+#  Minden ügyféltelepítésnél egyedi config – a megrendeles_id-t állítsd be!
+# ═══════════════════════════════════════════════════════════════════════════════
+
+homeassistant:
+  name: "TRITON Security Hub"
+  latitude: !secret home_latitude
+  longitude: !secret home_longitude
+  elevation: !secret home_elevation
+  unit_system: metric
+  currency: HUF
+  country: HU
+  language: hu
+  time_zone: Europe/Budapest
+  external_url: !secret external_url
+  internal_url: "http://localhost:8123"
+
+# ── Alapszolgáltatások ──────────────────────────────────────────────────────────
+default_config:
+
+# ── Frontend + TRITON téma ──────────────────────────────────────────────────────
+frontend:
+  themes: !include_dir_merge_named themes/
+
+# ── HTTP beállítások ────────────────────────────────────────────────────────────
+http:
+  # Ha Nginx reverse proxy mögött fut, töröld a kommentet:
+  # use_x_forwarded_for: true
+  # trusted_proxies:
+  #   - 172.16.0.0/12
+
+# ── Naplózás ────────────────────────────────────────────────────────────────────
+logger:
+  default: warning
+  logs:
+    custom_components.triton_laravel: debug
+
+# ── Automációk és szkriptek ─────────────────────────────────────────────────────
+automation: !include automations.yaml
+script:     !include scripts.yaml
+
+# ── REST parancsok (Laravel API hívások) ────────────────────────────────────────
+rest_command: !include rest_commands.yaml
+
+# ── Szenzorok ────────────────────────────────────────────────────────────────────
+sensor:
+  - platform: triton_laravel
+    megrendeles_id: !secret triton_megrendeles_id
+    laravel_url: !secret triton_laravel_url
+    scan_interval: 300
+
+# ── Titkosított változók (config/secrets.yaml fájlba kerülnek) ──────────────────
+# Lásd: config/secrets.yaml.example

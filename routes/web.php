@@ -111,6 +111,8 @@ Route::middleware('auth')->group(function () {
         Route::put('/cegadatok', [CegadatController::class, 'update'])->name('cegadatok.update');
 
         Route::get('/dokumentacio', [DocsController::class, 'index'])->name('docs.index');
+
+        Route::get('/esemeny-log', [\App\Http\Controllers\EsemenyLogController::class, 'index'])->name('esemeny_log.index');
     });
     Route::middleware('can:access-uzletkoto')->group(function () {
     });
@@ -181,3 +183,7 @@ require __DIR__.'/auth.php';
 // A CSRF kizárás: app/Http/Middleware/VerifyCsrfToken.php $except tömbben
 Route::post('/webhooks/ha/{id}', [\App\Http\Controllers\HaController::class, 'webhook'])
     ->name('ha.webhook');
+
+// ── HA szenzor API – a custom_components/triton_laravel/sensor.py hívja ────────
+Route::get('/api/megrendeles/{id}/ha-summary', [\App\Http\Controllers\HaController::class, 'summary'])
+    ->name('ha.summary');

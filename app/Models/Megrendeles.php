@@ -119,6 +119,12 @@ class Megrendeles extends Model
         return $this->hasMany(FizetesEmlekeztetok::class, 'megrendeles_id', 'id');
     }
 
+    /** Szerviz bejelentések */
+    public function szervizBejelentesek()
+    {
+        return $this->hasMany(\App\Models\SzervizBejelentes::class, 'megrendeles_id', 'id');
+    }
+
     // ─── Automatikus státuszváltás ────────────────────────────────────────────
     // Szabályok:
     //   szamla(type=szamla) létezik + mind fizetve  → Befejezve
