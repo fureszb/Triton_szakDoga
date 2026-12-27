@@ -6,8 +6,6 @@
     @csrf
     @method('patch')
 
-    {{-- Hidden name field (not used in UI) --}}
-    <input type="hidden" name="name" value="{{ old('name', $user->name) }}">
 
     <div class="fc-card">
         <div class="fc-header">
@@ -19,7 +17,7 @@
             {{-- Bejelentkezett felhasználó neve (csak olvasható) --}}
             <div class="f-group">
                 <label class="f-label"><i class="fas fa-user"></i> Megjelenített név</label>
-                <input type="text" class="f-input" value="{{ $user->nev ?? $user->name }}" disabled
+                <input type="text" class="f-input" value="{{ $user->nev }}" disabled
                        style="background:#f8fafc;color:#94a3b8;cursor:not-allowed;">
                 <span style="font-size:11px;color:#94a3b8;margin-top:2px;">A nevet az admin tudja módosítani.</span>
             </div>

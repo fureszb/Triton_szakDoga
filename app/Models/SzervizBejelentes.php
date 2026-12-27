@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\EsemenyLogService;
 use Illuminate\Database\Eloquent\Model;
 
 class SzervizBejelentes extends Model
@@ -42,6 +43,29 @@ class SzervizBejelentes extends Model
         'megoldva'       => '#16a34a',
         'lezarva'        => '#64748b',
     ];
+
+    // ─── Bejelentés rögzítése (ügyfélfelület és Home Assistant) ───────────────
+
+    public static function bekuld(Megrendeles $megrendeles, array $adatok, string $forras): self
+    {
+        $bejelentes = static::create([
+            'megrendeles_id' => $megrendeles->id,
+            'ugyfel_id'      => $megrendeles->ugyfel_id,
+            'cim'            => $adatok['cim'],
+            'leiras'         => $adatok['leiras'],
+            'prioritas'      => $adatok['prioritas'],
+            'statusz'        => 'bekulve',
+        ]);
+
+        EsemenyLogService::szerviz(
+            'szerviz_bejelentes_bekulde',
+            "Új szervizbejelentés: {$bejelentes->cim}",
+            $megrendeles->id,
+            ['bejelentes_id' => $bejelentes->id, 'prioritas' => $bejelentes->prioritas, 'forras' => $forras]
+        );
+
+        return $bejelentes;
+    }
 
     // ─── Kapcsolatok ──────────────────────────────────────────────────────────
 

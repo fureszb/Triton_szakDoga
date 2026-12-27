@@ -1,0 +1,196 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+#  TRITON SECURITY – Lovelace főirányítópult
+#  Regisztráció configuration.yaml-ban:
+#    lovelace:
+#      dashboards:
+#        triton-dashboard:
+#          mode: yaml
+#          filename: dashboards/triton.yaml
+#          title: TRITON Security
+#          icon: mdi:shield-home
+#          show_in_sidebar: true
+# ═══════════════════════════════════════════════════════════════════════════════
+
+title: "TRITON Security Hub"
+
+views:
+
+  # ════════════════════════════════════════════════════════════════════════════
+  #  1. FŐOLDAL – Áttekintés
+  # ════════════════════════════════════════════════════════════════════════════
+  - title: Áttekintés
+    icon: mdi:shield-home
+    path: fooldal
+    theme: "TRITON Security Dark"
+    badges:
+      - type: entity
+        entity: alarm_control_panel.triton_riaszto
+        name: "Riasztó"
+      - entity: sensor.triton_megrendeles_statusz
+        name: "Megrendelés"
+      - entity: sensor.triton_szerviz_nyitott
+        name: "Nyitott szerviz"
+
+    cards:
+
+      # ── TRITON fejléc banner ──────────────────────────────────────────────────
+      - type: markdown
+        content: >
+          <div style="
+            display:flex;align-items:center;gap:16px;
+            padding:16px 20px;
+            background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);
+            border-radius:12px;
+            border-left:4px solid #c9a97a;
+          ">
+            <div style="font-size:2.5rem;">🛡️</div>
+            <div>
+              <div style="font-size:1.3rem;font-weight:700;color:#c9a97a;letter-spacing:0.05em;">
+                TRITON SECURITY
+              </div>
+              <div style="font-size:0.85rem;color:#94a3b8;margin-top:2px;">
+                Smart Home Vezérlőközpont
+              </div>
+            </div>
+            <div style="margin-left:auto;text-align:right;">
+              <div style="font-size:0.75rem;color:#64748b;">Utolsó szinkron</div>
+              <div style="font-size:0.85rem;color:#c9a97a;">
+                {{ states('sensor.triton_utolso_szinkron') }}
+              </div>
+            </div>
+          </div>
+
+      # ── Gyors állapot kártyák ─────────────────────────────────────────────────
+      - type: horizontal-stack
+        cards:
+          - type: stat
+            entity: sensor.triton_megrendeles_statusz
+            name: "Megrendelés"
+            icon: mdi:clipboard-list
+          - type: stat
+            entity: sensor.triton_szerviz_nyitott
+            name: "Nyitott szerviz"
+            icon: mdi:wrench-clock
+          - type: stat
+            entity: sensor.triton_eszkozok_online
+            name: "Online eszközök"
+            icon: mdi:devices
+
+      # ── Riasztórendszer ───────────────────────────────────────────────────────
+      - type: alarm-panel
+        entity: alarm_control_panel.triton_riaszto
+        name: "TRITON Riasztórendszer"
+        states:
+          - arm_away
+          - arm_home
+          - arm_night
+
+      # ── Biztonsági kamerák ────────────────────────────────────────────────────
+      - type: grid
+        columns: 2
+        cards:
+          - type: picture-glance
+            title: "Bejárat"
+            entities: []
+            camera_image: camera.bejarat       # cseréld a valódi entity_id-ra
+            tap_action:
+              action: call-service
+              service: camera.snapshot
+          - type: picture-glance
+            title: "Kert"
+            entities: []
+            camera_image: camera.kert
+
+      # ── Ajtók és ablakok ──────────────────────────────────────────────────────
+      - type: entities
+        title: "Nyílászárók"
+        icon: mdi:door
+        entities:
+          - entity: binary_sensor.bejárati_ajto
+            name: "Bejárati ajtó"
+            icon: mdi:door
+          - entity: binary_sensor.garázs_ajtó
+            name: "Garázs"
+            icon: mdi:garage
+          - entity: binary_sensor.erkely_ajto
+            name: "Erkély"
+            icon: mdi:door-sliding
+          - entity: binary_sensor.nappali_ablak
+            name: "Nappali ablak"
+            icon: mdi:window-open
+
+  # ════════════════════════════════════════════════════════════════════════════
+  #  2. ÉRZÉKELŐK
+  # ════════════════════════════════════════════════════════════════════════════
+  - title: Érzékelők
+    icon: mdi:motion-sensor
+    path: erzékelők
+    theme: "TRITON Security Dark"
+    cards:
+
+      - type: entities
+        title: "Mozgásérzékelők"
+        icon: mdi:motion-sensor
+        entities:
+          - entity: binary_sensor.mozgaserz_nappali
+            name: "Nappali"
+          - entity: binary_sensor.mozgaserz_folyoso
+            name: "Folyosó"
+          - entity: binary_sensor.mozgaserz_kert
+            name: "Kert"
+
+      - type: entities
+        title: "Füst és gáz"
+        icon: mdi:smoke-detector
+        entities:
+          - entity: binary_sensor.fust_detektor
+            name: "Füstérzékelő"
+          - entity: binary_sensor.gaz_detektor
+            name: "Gázérzékelő"
+          - entity: binary_sensor.co_detektor
+            name: "CO érzékelő"
+
+      - type: history-graph
+        title: "Mozgás – utolsó 24 óra"
+        hours_to_show: 24
+        entities:
+          - entity: binary_sensor.mozgaserz_nappali
+          - entity: binary_sensor.mozgaserz_folyoso
+
+  # ════════════════════════════════════════════════════════════════════════════
+  #  3. TRITON INTEGRÁCIÓ – Laravel kapcsolat
+  # ════════════════════════════════════════════════════════════════════════════
+  - title: TRITON Rendszer
+    icon: mdi:web
+    path: triton
+    theme: "TRITON Security Dark"
+    cards:
+
+      - type: entities
+        title: "TRITON Laravel kapcsolat"
+        icon: mdi:connection
+        entities:
+          - entity: sensor.triton_megrendeles_statusz
+            name: "Megrendelés státusz"
+          - entity: sensor.triton_szerviz_nyitott
+            name: "Nyitott szervizjegyek"
+          - entity: sensor.triton_utolso_szinkron
+            name: "Utolsó szinkronizáció"
+
+      - type: button
+        name: "Szervizbejelentés küldése"
+        icon: mdi:wrench
+        tap_action:
+          action: call-service
+          service: script.triton_szerviz_kuldese
+          service_data:
+            cim: "Kézi bejelentés HA-ból"
+            leiras: "A felhasználó szervizbejelentést küldött a Home Assistant felületéről"
+            prioritas: normal
+
+      - type: button
+        name: "Adatok frissítése"
+        icon: mdi:refresh
+        tap_action:
+          action: call-service
+          service: script.triton_frissites

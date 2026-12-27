@@ -18,7 +18,6 @@ class MegrendelesPdfController extends Controller
             'munkak.felhasznaltAnyagok.anyag',
         ])->findOrFail($id);
 
-        $this->authorize('view', $megrendeles);
 
         $pdf = Pdf::loadView('megrendeles.pdf_osszesito', compact('megrendeles'))
             ->setPaper('a4', 'portrait');

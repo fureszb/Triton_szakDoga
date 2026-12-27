@@ -437,6 +437,10 @@
                            class="dashboard-nav-item {{ str_starts_with($route, 'cegadatok') ? 'nav-active' : '' }}">
                             <i class="fas fa-building"></i> Cégadatok
                         </a>
+                        <a href="{{ route('esemeny_log.index') }}"
+                           class="dashboard-nav-item {{ str_starts_with($route, 'esemeny_log') ? 'nav-active' : '' }}">
+                            <i class="fas fa-history"></i> Eseménynapló
+                        </a>
                         <a href="{{ route('docs.index') }}"
                            class="dashboard-nav-item {{ $route === 'docs.index' ? 'nav-active' : '' }}">
                             <i class="fas fa-book"></i> Dokumentáció

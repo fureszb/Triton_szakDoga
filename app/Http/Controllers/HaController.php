@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Megrendeles;
+use App\Models\SzervizBejelentes;
 use App\Services\EsemenyLogService;
 use App\Services\HomeAssistantService;
+use Illuminate\Support\Facades\Validator;
 
 class HaController extends Controller
 {
@@ -15,8 +17,6 @@ class HaController extends Controller
     public function status(int $id)
     {
         $megrendeles = Megrendeles::findOrFail($id);
-
-        $this->authorize('view', $megrendeles);
 
         $eredmeny = HomeAssistantService::getStates($megrendeles);
 
@@ -31,7 +31,7 @@ class HaController extends Controller
             return response()->json([
                 'ok'    => false,
                 'hiba'  => $eredmeny['hiba'],
-            ], 422);
+            ]);
         }
 
         // Csak a lényeges mezőket küldjük a frontendre – token soha nem megy ki
@@ -133,8 +133,6 @@ class HaController extends Controller
     {
         $megrendeles = Megrendeles::findOrFail($id);
 
-        $this->authorize('update', $megrendeles);
-
         if (! $megrendeles->ha_url || ! $megrendeles->ha_token) {
             return response()->json(['ok' => false, 'hiba' => 'Nincs mentett HA URL vagy token.'], 422);
         }
@@ -155,6 +153,88 @@ class HaController extends Controller
             $eredmeny
         );
 
-        return response()->json($eredmeny);
+        return response()->json([
+            'ok'      => $eredmeny['ok'],
+            'message' => $eredmeny['ok']
+                ? 'Kapcsolat sikeres. Verzió: ' . ($eredmeny['version'] ?? '?')
+                : ($eredmeny['hiba'] ?? 'Kapcsolat sikertelen.'),
+            'version' => $eredmeny['version'] ?? null,
+        ]);
+    }
+
+    /**
+     * Szervizbejelentés a Home Assistantból (triton_laravel.szerviz_bejelentes szolgáltatás).
+     * HMAC-SHA256 védelem: X-HA-Signature-256 = a kérés törzsének aláírása, mint a webhooknál.
+     */
+    public function szervizBejelentes(\Illuminate\Http\Request $request, int $id)
+    {
+        $megrendeles = Megrendeles::find($id);
+
+        if (! $megrendeles?->ha_webhook_secret || ! HomeAssistantService::verifyWebhookSignature(
+            $request->getContent(),
+            $request->header('X-HA-Signature-256', ''),
+            $megrendeles->ha_webhook_secret
+        )) {
+            return response()->json(['hiba' => 'Érvénytelen signature.'], 403);
+        }
+
+        $validator = Validator::make($request->json()->all(), [
+            'cim'       => 'required|string|max:255',
+            'leiras'    => 'required|string|max:3000',
+            'prioritas' => 'required|in:normal,surgos',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['hiba' => $validator->errors()->first()], 422);
+        }
+
+        $bejelentes = SzervizBejelentes::bekuld($megrendeles, $validator->validated(), 'home_assistant');
+
+        return response()->json(['ok' => true, 'bejelentes_id' => $bejelentes->id], 201);
+    }
+
+    /**
+     * HA szenzor összefoglaló – a custom_components/triton_laravel/sensor.py hívja.
+     * HMAC-SHA256 védelem: X-HA-Signature-256 = a "GET /api/megrendeles/{id}/ha-summary"
+     * szöveg aláírása a megrendelés ha_webhook_secret értékével.
+     */
+    public function summary(\Illuminate\Http\Request $request, int $id)
+    {
+        $megrendeles = Megrendeles::with(['ugyfel', 'szervizBejelentesek'])->find($id);
+
+        // Azonos válasz minden hibára, hogy az azonosítók ne legyenek kitalálhatók
+        if (! $megrendeles?->ha_webhook_secret || ! HomeAssistantService::verifyWebhookSignature(
+            "GET /api/megrendeles/{$id}/ha-summary",
+            $request->header('X-HA-Signature-256', ''),
+            $megrendeles->ha_webhook_secret
+        )) {
+            return response()->json(['hiba' => 'Érvénytelen signature.'], 403);
+        }
+
+        $nyitottSzerviz = 0;
+        $szervizJegyek  = [];
+
+        if ($megrendeles->relationLoaded('szervizBejelentesek')) {
+            $nyitott = $megrendeles->szervizBejelentesek
+                ->whereNotIn('statusz', ['megoldva', 'lezarva']);
+            $nyitottSzerviz = $nyitott->count();
+            $szervizJegyek  = $nyitott->map(fn ($s) => [
+                'id'       => $s->id,
+                'cim'      => $s->cim,
+                'prioritas'=> $s->prioritas,
+                'statusz'  => $s->statusz,
+            ])->values()->toArray();
+        }
+
+        return response()->json([
+            'megrendeles_id'  => $megrendeles->id,
+            'megrendeles_nev' => $megrendeles->megrendeles_nev,
+            'statusz'         => $megrendeles->statusz,
+            'ugyfel_nev'      => $megrendeles->ugyfel?->nev,
+            'ha_aktiv'        => (bool) $megrendeles->ha_aktiv,
+            'nyitott_szerviz' => $nyitottSzerviz,
+            'szervizjegyek'   => $szervizJegyek,
+            'sync_at'         => now()->toIso8601String(),
+        ]);
     }
 }

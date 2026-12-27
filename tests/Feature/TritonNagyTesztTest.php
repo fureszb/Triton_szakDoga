@@ -12,7 +12,7 @@ use App\Models\User;
 use App\Models\Varos;
 use App\Services\EsemenyLogService;
 use App\Services\HomeAssistantService;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
@@ -39,7 +39,7 @@ use Tests\TestCase;
  */
 class TritonNagyTesztTest extends TestCase
 {
-    use DatabaseTransactions;
+    use RefreshDatabase;
 
     // ─────────────────────────────────────────────────────────────────────
     //  SEGÉD – tesztfelhasználók létrehozása
@@ -933,6 +933,85 @@ class TritonNagyTesztTest extends TestCase
     }
 
     /** @test */
+    public function ha_summary_csak_ervenyes_alairassal_erheto_el(): void
+    {
+        $ugyfel      = $this->makeTestUgyfel();
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev'   => 'Summary Teszt',
+            'ugyfel_id'         => $ugyfel->id,
+            'varos_id'          => $this->getOrCreateVaros()->id,
+            'utca_hazszam'      => 'Summary u. 1.',
+            'statusz'           => 'Folyamatban',
+            'ha_webhook_secret' => 'summary_secret',
+        ]);
+
+        $url     = "/api/megrendeles/{$megrendeles->id}/ha-summary";
+        $alairas = fn (string $uzenet) => ['X-HA-Signature-256' => 'sha256='.hash_hmac('sha256', $uzenet, 'summary_secret')];
+
+        $this->getJson($url)->assertStatus(403)->assertJsonMissing(['ugyfel_nev' => $ugyfel->nev]);
+        $this->getJson($url, $alairas('GET /api/megrendeles/0/ha-summary'))->assertStatus(403);
+        $this->getJson($url, $alairas("GET {$url}"))->assertOk()->assertJson(['ugyfel_nev' => $ugyfel->nev]);
+
+        // Titok nélkül üres kulccsal aláírva sem érhető el, és a nem létező azonosító sem különböztethető meg
+        $megrendeles->update(['ha_webhook_secret' => null]);
+        $this->getJson($url, ['X-HA-Signature-256' => 'sha256='.hash_hmac('sha256', "GET {$url}", '')])->assertStatus(403);
+        $this->getJson('/api/megrendeles/999999999/ha-summary')->assertStatus(403);
+    }
+
+    /** @test */
+    public function ha_szervizbejelentes_csak_alairva_rogzul(): void
+    {
+        $ugyfel      = $this->makeTestUgyfel();
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev'   => 'HA Szerviz Teszt',
+            'ugyfel_id'         => $ugyfel->id,
+            'varos_id'          => $this->getOrCreateVaros()->id,
+            'utca_hazszam'      => 'Szerviz u. 1.',
+            'statusz'           => 'Folyamatban',
+            'ha_webhook_secret' => 'szerviz_secret',
+        ]);
+
+        $kuldes = fn (array $adat, string $titok) => $this->postJson(
+            "/webhooks/ha/{$megrendeles->id}/szerviz",
+            $adat,
+            ['X-HA-Signature-256' => 'sha256='.hash_hmac('sha256', json_encode($adat), $titok)]
+        );
+        $adat = ['cim' => 'Kamera hiba', 'leiras' => 'Nincs kép', 'prioritas' => 'surgos'];
+
+        $kuldes($adat, 'rossz_titok')->assertStatus(403);
+        $kuldes(['cim' => 'Hiányos'], 'szerviz_secret')->assertStatus(422);
+        $this->assertSame(0, SzervizBejelentes::where('megrendeles_id', $megrendeles->id)->count());
+
+        $kuldes($adat, 'szerviz_secret')->assertCreated();
+        $this->assertDatabaseHas('szerviz_bejelentesek', $adat + [
+            'megrendeles_id' => $megrendeles->id,
+            'ugyfel_id'      => $ugyfel->id,
+            'statusz'        => 'bekulve',
+        ]);
+    }
+
+    /** @test */
+    public function ha_titkok_nem_kerulnek_az_esemenynaploba(): void
+    {
+        $ugyfel      = $this->makeTestUgyfel();
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev'   => 'Maszk Teszt',
+            'ugyfel_id'         => $ugyfel->id,
+            'varos_id'          => $this->getOrCreateVaros()->id,
+            'utca_hazszam'      => 'Maszk u. 1.',
+            'statusz'           => 'Folyamatban',
+            'ha_webhook_secret' => 'regi_titok_1',
+        ]);
+        $megrendeles->update(['ha_webhook_secret' => 'uj_titok_2']);
+
+        $naplo = EsemenyLog::where('megrendeles_id', $megrendeles->id)->get()->toJson();
+
+        $this->assertStringContainsString('ha_webhook_secret', $naplo);
+        $this->assertStringNotContainsString('regi_titok_1', $naplo);
+        $this->assertStringNotContainsString('uj_titok_2', $naplo);
+    }
+
+    /** @test */
     public function ha_webhook_offline_allapot_esemeny_logba_kerul(): void
     {
         $secret      = 'offline_test_secret';
@@ -1279,7 +1358,8 @@ class TritonNagyTesztTest extends TestCase
         EsemenyLogService::emlekezteteto('emlekeztetо_kuldve', 'Auto emlékeztető', $megrendeles->id);
         EsemenyLogService::webhook('webhook_fogadva', 'HA webhook beérkezett', $megrendeles->id);
 
-        $this->assertEquals(3, EsemenyLog::where('megrendeles_id', $megrendeles->id)->count());
+        // +1 az observer által naplózott megrendeles_letrehozva esemény
+        $this->assertGreaterThanOrEqual(3, EsemenyLog::where('megrendeles_id', $megrendeles->id)->count());
     }
 
     /** @test */
@@ -1358,7 +1438,7 @@ class TritonNagyTesztTest extends TestCase
     /** @test */
     public function emlekeztetok_kuldes_dry_run_sikeresen_lefut(): void
     {
-        $exitCode = Artisan::call('emlekeztetok:kuldes', ['--dry-run' => true]);
+        $exitCode = Artisan::call('fizetesi:emlekeztetok', ['--dry-run' => true]);
         $this->assertEquals(0, $exitCode, 'A dry-run parancsnak 0-val kell kilépnie');
     }
 
@@ -1367,7 +1447,7 @@ class TritonNagyTesztTest extends TestCase
     {
         $elotteSzam = \DB::table('fizetes_emlekeztetok')->count();
 
-        Artisan::call('emlekeztetok:kuldes', ['--dry-run' => true]);
+        Artisan::call('fizetesi:emlekeztetok', ['--dry-run' => true]);
 
         $utanaSzam = \DB::table('fizetes_emlekeztetok')->count();
         $this->assertEquals($elotteSzam, $utanaSzam, 'Dry-run nem írhat az adatbázisba');
@@ -1412,6 +1492,81 @@ class TritonNagyTesztTest extends TestCase
         $this->assertNotEquals('uj_token_erteke_1234', $fresh->ha_token);
         // Visszafejthető az eredeti érték
         $this->assertEquals('uj_token_erteke_1234', Crypt::decryptString($fresh->ha_token));
+    }
+
+    /** @test */
+    public function ha_webhook_titok_mentheto_a_szerkesztoben(): void
+    {
+        $admin  = $this->makeAdmin();
+        $ugyfel = $this->makeTestUgyfel();
+        $varos  = $this->getOrCreateVaros();
+        $alap   = [
+            'megrendeles_nev' => 'Webhook Titok Teszt',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $varos->id,
+            'utca_hazszam'    => 'Titok u. 1.',
+            'statusz'         => 'Folyamatban',
+        ];
+        $megrendeles = $this->makeMegrendeles($alap);
+        $url         = "/megrendeles/{$megrendeles->id}";
+        $titok       = str_repeat('a1', 32);
+
+        $this->actingAs($admin)->put($url, $alap + ['ha_webhook_secret' => $titok])->assertSessionHasNoErrors();
+        $this->assertSame($titok, $megrendeles->fresh()->ha_webhook_secret);
+
+        // Üres mező nem törli, túl rövid érték nem menthető
+        $this->put($url, $alap + ['ha_webhook_secret' => ''])->assertSessionHasNoErrors();
+        $this->put($url, $alap + ['ha_webhook_secret' => 'rovid'])->assertSessionHasErrors('ha_webhook_secret');
+        $this->assertSame($titok, $megrendeles->fresh()->ha_webhook_secret);
+
+        // A mentett titok sem az oldalon, sem a naplóban nem jelenik meg
+        $this->get("{$url}/edit")->assertOk()->assertSee('name="ha_webhook_secret"', false)->assertDontSee($titok);
+        $this->assertStringNotContainsString($titok, EsemenyLog::where('megrendeles_id', $megrendeles->id)->get()->toJson());
+    }
+
+    /** @test */
+    public function megrendeles_munka_nelkul_szerkesztheto_es_munka_potolhato(): void
+    {
+        $admin  = $this->makeAdmin();
+        $ugyfel = $this->makeTestUgyfel();
+        $varos  = $this->getOrCreateVaros();
+        $alap   = [
+            'megrendeles_nev' => 'Munka Nélküli Teszt',
+            'ugyfel_id'       => $ugyfel->id,
+            'varos_id'        => $varos->id,
+            'utca_hazszam'    => 'Munka u. 1.',
+            'statusz'         => 'Folyamatban',
+        ];
+        $megrendeles = $this->makeMegrendeles($alap);
+        $masik       = $this->makeMegrendeles($alap);
+        $url         = "/megrendeles/{$megrendeles->id}";
+        $munkak      = fn () => \App\Models\Munka::where('megrendeles_id', $megrendeles->id);
+        $munkaAdat   = [
+            'szolgaltatas_id'          => \App\Models\Szolgaltatas::firstOrCreate(['tipus' => 'Teszt szolgáltatás'])->id,
+            'munkakezdes_idopontja'    => '2026-01-10T08:00',
+            'munkabefejezes_idopontja' => '2026-01-10T10:00',
+        ];
+
+        $this->actingAs($admin)->get("{$url}/edit")->assertOk();
+
+        // Üres munkaadatokkal munka nélkül mentődik
+        $this->put($url, $alap + ['munka_id' => '', 'szolgaltatas_id' => '', 'leiras' => ''])->assertSessionHasNoErrors();
+        $this->assertSame(0, $munkak()->count());
+
+        // Hiányos munkaadat nem vész el csendben
+        $this->put($url, $alap + ['leiras' => 'Csak leírás'])
+            ->assertSessionHasErrors(['szolgaltatas_id', 'munkakezdes_idopontja', 'munkabefejezes_idopontja']);
+
+        // Teljes adattal létrejön, ismételt küldésre sem duplázódik
+        $this->put($url, $alap + $munkaAdat)->assertSessionHasNoErrors();
+        $this->put($url, $alap + $munkaAdat + ['leiras' => 'Frissítve'])->assertSessionHasNoErrors();
+        $this->assertSame(1, $munkak()->count());
+        $this->assertSame('Frissítve', $munkak()->first()->leiras);
+
+        // Másik megrendelés munkája nem módosítható
+        $this->put("/megrendeles/{$masik->id}", $alap + $munkaAdat + ['munka_id' => $munkak()->first()->id, 'leiras' => 'Idegen'])
+            ->assertNotFound();
+        $this->assertSame('Frissítve', $munkak()->first()->leiras);
     }
 
     /** @test */

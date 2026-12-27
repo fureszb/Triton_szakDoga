@@ -69,8 +69,8 @@ class SzervizBejelentesController extends Controller
             abort(403);
         }
 
-        $request->validate([
-            'megrendeles_id' => 'required|exists:megrendeles,Megrendeles_ID',
+        $adatok = $request->validate([
+            'megrendeles_id' => 'required|exists:megrendeles,id',
             'cim'            => 'required|string|max:255',
             'leiras'         => 'required|string|max:3000',
             'prioritas'      => 'required|in:normal,surgos',
@@ -81,25 +81,15 @@ class SzervizBejelentesController extends Controller
         ]);
 
         // Ellenőrzés: a megrendelés valóban az ügyfélé
-        $megrendeles = Megrendeles::where('Megrendeles_ID', $request->megrendeles_id)
+        $megrendeles = Megrendeles::where('id', $request->megrendeles_id)
             ->where('ugyfel_id', $ugyfel->id)
-            ->firstOrFail();
+            ->first();
 
-        $bejelentes = SzervizBejelentes::create([
-            'megrendeles_id' => $megrendeles->id,
-            'ugyfel_id'      => $ugyfel->id,
-            'cim'            => $request->cim,
-            'leiras'         => $request->leiras,
-            'prioritas'      => $request->prioritas,
-            'statusz'        => 'bekulve',
-        ]);
+        if (! $megrendeles) {
+            abort(403);
+        }
 
-        EsemenyLogService::szerviz(
-            'szerviz_bejelentes_bekulde',
-            "Új szervizbejelentés: {$bejelentes->cim}",
-            $megrendeles->id,
-            ['bejelentes_id' => $bejelentes->id, 'prioritas' => $bejelentes->prioritas]
-        );
+        SzervizBejelentes::bekuld($megrendeles, $adatok, 'ugyfelfelulet');
 
         return redirect()->route('szerviz.index')
             ->with('success', 'Szervizbejelentés sikeresen beküldve.');

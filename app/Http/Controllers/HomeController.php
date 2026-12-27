@@ -45,11 +45,13 @@ class HomeController extends Controller
         }
 
         // ── Havi bevétel trend – utolsó 12 hónap ─────────────────────────────
+        $baseDate = now()->startOfMonth();
+
         $haviBevetel = DB::table('szamlak')
             ->where('statusz', 'fizetve')
             ->whereNotIn('szamla_tipus', ['storno', 'dijbekero'])
             ->whereNotNull('teljesites_datum')
-            ->where('teljesites_datum', '>=', now()->subMonths(11)->startOfMonth())
+            ->where('teljesites_datum', '>=', $baseDate->copy()->subMonths(11))
             ->select(
                 DB::raw("DATE_FORMAT(teljesites_datum, '%Y-%m') AS honap"),
                 DB::raw('SUM(brutto_osszeg) AS osszeg')
@@ -62,7 +64,7 @@ class HomeController extends Controller
         // 12 hónap sorba rendezve – hiányzó hónapok 0-val kitöltve
         $honapok = collect();
         for ($i = 11; $i >= 0; $i--) {
-            $kulcs = now()->subMonths($i)->format('Y-m');
+            $kulcs = $baseDate->copy()->subMonths($i)->format('Y-m');
             $honapok->put($kulcs, (float) ($haviBevetel->get($kulcs)?->osszeg ?? 0));
         }
 

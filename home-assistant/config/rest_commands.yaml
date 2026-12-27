@@ -1,0 +1,4 @@
+# ── TRITON SECURITY – REST parancsok ───────────────────────────────────────────
+# A Laravel felé menő hívásokhoz aláírás kell, ezért azokat a triton_laravel komponens küldi:
+#   triton_laravel.webhook            – esemény
+#   triton_laravel.szerviz_bejelentes – szervizbejelentés

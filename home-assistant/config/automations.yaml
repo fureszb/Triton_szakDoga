@@ -1,0 +1,86 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+#  TRITON SECURITY – Home Assistant automatizációk
+#  Ezek értesítik a TRITON Laravel alkalmazást az eseményekről.
+#  Placeholder entity ID-kat cseréld le a valódi eszközökre telepítés után.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# ── 1. Mozgásérzékelő riasztás → Laravel webhook ────────────────────────────────
+- id: triton_mozgas_riasztas
+  alias: "TRITON: Mozgás észlelve → Laravel értesítés"
+  description: "Ha mozgásérzékelő aktiválódik, értesíti a TRITON rendszert"
+  trigger:
+    - platform: state
+      entity_id: binary_sensor.mozgaserz_nappali
+      to: "on"
+  condition:
+    - condition: state
+      entity_id: alarm_control_panel.triton_riaszto
+      state: armed_away
+  action:
+    - service: triton_laravel.webhook
+      data:
+        entity_id: "binary_sensor.mozgaserz_nappali"
+        state: "on"
+        attributes:
+          trigger: "motion"
+          zone: "nappali"
+
+# ── 2. Ajtó/ablak nyitva maradt ─────────────────────────────────────────────────
+- id: triton_ajto_nyitva
+  alias: "TRITON: Ajtó/ablak nyitva 5 percig → értesítés"
+  trigger:
+    - platform: state
+      entity_id: binary_sensor.bejarati_ajto
+      to: "on"
+      for:
+        minutes: 5
+  action:
+    - service: triton_laravel.webhook
+      data:
+        entity_id: "binary_sensor.bejarati_ajto"
+        state: "open_long"
+        attributes:
+          duration_minutes: 5
+
+# ── 3. HA induláskor ping a Laravel felé ────────────────────────────────────────
+- id: triton_ha_startup
+  alias: "TRITON: HA elindult → Laravel ping"
+  trigger:
+    - platform: homeassistant
+      event: start
+  action:
+    - delay: "00:00:10"
+    - service: triton_laravel.webhook
+      data:
+        entity_id: "system.ha_status"
+        state: "online"
+        attributes:
+          source: "ha_ping"
+
+# ── 4. Napi összefoglaló küldése ─────────────────────────────────────────────────
+- id: triton_napi_osszefoglalo
+  alias: "TRITON: Napi összefoglaló → Laravel"
+  trigger:
+    - platform: time
+      at: "23:55:00"
+  action:
+    - service: triton_laravel.webhook
+      data:
+        entity_id: "system.daily_summary"
+        state: "summary"
+        attributes:
+          date: "{{ now().strftime('%Y-%m-%d') }}"
+
+# ── 5. Riasztórendszer állapotváltozás → Laravel ────────────────────────────────
+- id: triton_riaszto_allapot
+  alias: "TRITON: Riasztó állapotváltozás → Laravel"
+  trigger:
+    - platform: state
+      entity_id: alarm_control_panel.triton_riaszto
+  action:
+    - service: triton_laravel.webhook
+      data:
+        entity_id: "alarm_control_panel.triton_riaszto"
+        state: "{{ trigger.to_state.state }}"
+        attributes:
+          changed_by: "{{ trigger.to_state.attributes.changed_by | default('auto') }}"

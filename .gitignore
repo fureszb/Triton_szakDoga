@@ -17,3 +17,16 @@ yarn-error.log
 /.fleet
 /.idea
 /.vscode
+
+# Home Assistant: titkok és futás közben generált fájlok
+/home-assistant/.env
+/home-assistant/config/secrets.yaml
+/home-assistant/config/.storage/
+/home-assistant/config/.cache/
+/home-assistant/config/.cloud/
+/home-assistant/config/.HA_VERSION
+/home-assistant/config/.ha_run.lock
+/home-assistant/config/blueprints/
+/home-assistant/config/*.log*
+/home-assistant/config/*.db*
+__pycache__/

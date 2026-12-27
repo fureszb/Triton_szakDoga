@@ -1,0 +1,38 @@
+# ── TRITON SECURITY – Manuálisan hívható szkriptek ─────────────────────────────
+
+# Szervizbejelentés küldése a TRITON webalkalmazásnak közvetlenül HA-ból
+triton_szerviz_kuldese:
+  alias: "TRITON: Szervizbejelentés küldése"
+  description: "Kézi szervizbejelentés a TRITON rendszernek"
+  fields:
+    cim:
+      description: "Bejelentés rövid címe"
+      required: true
+      example: "Internet kiesett"
+    leiras:
+      description: "Részletes leírás"
+      required: true
+      example: "Az internet kapcsolat 10:30 óta nem működik"
+    prioritas:
+      description: "normal vagy surgos"
+      default: normal
+      selector:
+        select:
+          options: [normal, surgos]
+  sequence:
+    - service: triton_laravel.szerviz_bejelentes
+      data:
+        cim: "{{ cim }}"
+        leiras: "{{ leiras }}"
+        prioritas: "{{ prioritas | default('normal') }}"
+
+# Minden TRITON szenzor frissítése
+triton_frissites:
+  alias: "TRITON: Szenzor adatok azonnali frissítése"
+  sequence:
+    - service: homeassistant.update_entity
+      target:
+        entity_id: sensor.triton_megrendeles_statusz
+    - service: homeassistant.update_entity
+      target:
+        entity_id: sensor.triton_szerviz_nyitott

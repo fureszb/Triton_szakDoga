@@ -1,0 +1,12 @@
+{
+  "domain": "triton_laravel",
+  "name": "TRITON Laravel integráció",
+  "version": "1.0.0",
+  "documentation": "https://github.com/triton-security/ha-integration",
+  "issue_tracker": "https://github.com/triton-security/ha-integration/issues",
+  "dependencies": [],
+  "codeowners": ["@triton-security"],
+  "requirements": ["requests>=2.28.0"],
+  "iot_class": "cloud_polling",
+  "config_flow": false
+}

@@ -1,0 +1,128 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+#  TRITON SECURITY – Home Assistant egyedi téma
+#  Arculat: arany/réz akcentus (#c9a97a), sötét tengerészeti háttér (#0f172a)
+#
+#  Aktiválás: Felhasználó profil → Téma → TRITON Security Dark
+#             VAGY configuration.yaml-ban alapértelmezettként
+# ═══════════════════════════════════════════════════════════════════════════════
+
+TRITON Security Dark:
+
+  # ── Elsődleges színek ────────────────────────────────────────────────────────
+  primary-color:                "#c9a97a"        # TRITON arany/réz
+  accent-color:                 "#a07848"        # sötétebb arany (hover)
+  primary-text-color:           "#e2e8f0"        # világos szöveg
+  secondary-text-color:         "#94a3b8"        # halványabb szöveg
+  text-primary-color:           "#e2e8f0"
+  disabled-text-color:          "#475569"
+
+  # ── Háttérszínek ─────────────────────────────────────────────────────────────
+  primary-background-color:     "#0f172a"        # navy – fő háttér
+  secondary-background-color:   "#1e293b"        # kártyák háttere
+  card-background-color:        "#1e293b"
+  lovelace-background:          "#0f172a"
+  sidebar-background-color:     "#0f172a"
+  sidebar-text-color:           "#e2e8f0"
+  sidebar-icon-color:           "#c9a97a"
+  sidebar-selected-text-color:  "#c9a97a"
+  sidebar-selected-icon-color:  "#c9a97a"
+
+  # ── Kártyák ──────────────────────────────────────────────────────────────────
+  ha-card-background:           "#1e293b"
+  ha-card-border-radius:        "10px"
+  ha-card-box-shadow:           "0 2px 12px rgba(0,0,0,0.4)"
+  ha-card-header-color:         "#c9a97a"
+  ha-card-header-font-size:     "15px"
+
+  # ── Fejléc / toolbar ─────────────────────────────────────────────────────────
+  app-header-background-color:  "#0f172a"
+  app-header-text-color:        "#c9a97a"
+  app-header-edit-text-color:   "#ffffff"
+
+  # ── Állapot színek ───────────────────────────────────────────────────────────
+  state-icon-color:             "#c9a97a"
+  state-on-color:               "#c9a97a"
+  state-off-color:              "#475569"
+  state-unavailable-color:      "#991b1b"
+
+  # ── Kapcsolók / toggle-ok ────────────────────────────────────────────────────
+  switch-checked-button-color:  "#c9a97a"
+  switch-checked-track-color:   "#a07848"
+  switch-unchecked-button-color: "#475569"
+  switch-unchecked-track-color: "#334155"
+
+  # ── Gombok ───────────────────────────────────────────────────────────────────
+  mdc-theme-primary:            "#c9a97a"
+  mdc-theme-secondary:          "#a07848"
+  mdc-theme-on-primary:         "#0f172a"
+  mdc-theme-surface:            "#1e293b"
+  mdc-theme-background:         "#0f172a"
+  mdc-theme-on-surface:         "#e2e8f0"
+
+  # ── Inputok / form elemek ────────────────────────────────────────────────────
+  input-fill-color:             "#334155"
+  input-dropdown-icon-color:    "#c9a97a"
+  input-ink-color:              "#e2e8f0"
+  input-label-ink-color:        "#c9a97a"
+  input-idle-line-color:        "#475569"
+  input-hover-line-color:       "#c9a97a"
+  input-focused-line-color:     "#c9a97a"
+  input-focused-label-color:    "#c9a97a"
+
+  # ── Riasztó állapot színek ───────────────────────────────────────────────────
+  label-badge-background-color: "#1e293b"
+  label-badge-text-color:       "#e2e8f0"
+  label-badge-border-color:     "#c9a97a"
+  label-badge-red:              "#991b1b"
+  label-badge-green:            "#059669"
+  label-badge-yellow:           "#d97706"
+  label-badge-blue:             "#2563eb"
+  label-badge-grey:             "#475569"
+
+  # ── Divider vonalak ──────────────────────────────────────────────────────────
+  divider-color:                "rgba(201,169,122,0.15)"
+
+  # ── Energia dashboard ────────────────────────────────────────────────────────
+  energy-grid-consumption-color:   "#c9a97a"
+  energy-grid-return-color:        "#059669"
+  energy-solar-color:              "#d97706"
+  energy-battery-in-color:         "#2563eb"
+  energy-battery-out-color:        "#a07848"
+
+  # ── Font ─────────────────────────────────────────────────────────────────────
+  paper-font-body1_-_font-family:  "'Inter', 'Segoe UI', system-ui, sans-serif"
+  paper-font-common-base_-_font-family: "'Inter', 'Segoe UI', system-ui, sans-serif"
+
+
+# ── Világos változat (opcionális) ────────────────────────────────────────────────
+TRITON Security Light:
+
+  primary-color:                "#a07848"
+  accent-color:                 "#c9a97a"
+  primary-text-color:           "#0f172a"
+  secondary-text-color:         "#475569"
+  text-primary-color:           "#0f172a"
+
+  primary-background-color:     "#fdf6ee"
+  secondary-background-color:   "#ffffff"
+  card-background-color:        "#ffffff"
+  lovelace-background:          "#fdf6ee"
+  sidebar-background-color:     "#0f172a"
+  sidebar-text-color:           "#e2e8f0"
+  sidebar-icon-color:           "#c9a97a"
+  sidebar-selected-text-color:  "#c9a97a"
+  sidebar-selected-icon-color:  "#c9a97a"
+
+  ha-card-background:           "#ffffff"
+  ha-card-border-radius:        "10px"
+  ha-card-box-shadow:           "0 2px 8px rgba(15,23,42,0.08)"
+  ha-card-header-color:         "#a07848"
+
+  app-header-background-color:  "#0f172a"
+  app-header-text-color:        "#c9a97a"
+
+  mdc-theme-primary:            "#a07848"
+  mdc-theme-secondary:          "#c9a97a"
+  mdc-theme-on-primary:         "#ffffff"
+  mdc-theme-surface:            "#ffffff"
+  mdc-theme-background:         "#fdf6ee"

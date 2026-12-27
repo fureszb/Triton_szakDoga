@@ -11,6 +11,7 @@ use App\Models\Szolgaltatas;
 use App\Models\Ugyfel;
 use App\Models\Varos;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Session;
 
@@ -77,7 +78,7 @@ class MegrendelesController extends Controller
         $szerelok = Szerelo::all();
         $anyagok = Anyag::all();
         $varosok = Varos::orderBy('Irny_szam')->get();
-        $munka = Munka::where('megrendeles_id', $megrendeles->id)->firstOrFail();
+        $munka = Munka::where('megrendeles_id', $megrendeles->id)->first();
 
         return view('megrendeles.edit', compact(
             'megrendeles', 'ugyfelek', 'szolgaltatasok', 'szerelok', 'anyagok', 'varosok', 'munka'
@@ -185,21 +186,28 @@ class MegrendelesController extends Controller
 
     public function update(Request $request, $id)
     {
+        // Munka nélküli megrendelés is menthető, de megkezdett munkaadatok csak teljesen kitöltve
+        $vanMunkaAdat = $request->filled('munka_id')
+            || $request->anyFilled(['szolgaltatas_id', 'szerelo_id', 'leiras', 'munkakezdes_idopontja', 'munkabefejezes_idopontja'])
+            || array_filter((array) $request->input('anyag_id', []));
+        $munkaKotelezo = Rule::requiredIf((bool) $vanMunkaAdat);
+
         $request->validate([
             'megrendeles_nev' => 'required',
-            'munka_id' => 'required',
+            'munka_id' => 'nullable',
             'utca_hazszam' => 'required',
             'varos_id' => 'required|exists:varos,id',
             'ugyfel_id' => 'required|exists:ugyfel,id',
-            'szolgaltatas_id' => 'required|exists:szolgaltatas,id',
-            'szerelo_id' => 'required|exists:szerelo,id',
+            'szolgaltatas_id' => [$munkaKotelezo, 'nullable', 'exists:szolgaltatas,id'],
+            'szerelo_id' => 'nullable|exists:szerelo,id',
             'leiras' => 'nullable',
-            'munkakezdes_idopontja' => 'required|date',
-            'munkabefejezes_idopontja' => 'required|date|after_or_equal:munkakezdes_idopontja',
+            'munkakezdes_idopontja' => [$munkaKotelezo, 'nullable', 'date'],
+            'munkabefejezes_idopontja' => [$munkaKotelezo, 'nullable', 'date', 'after_or_equal:munkakezdes_idopontja'],
             'statusz' => 'required|in:Folyamatban,Számlára vár,Fizetésre vár,Befejezve',
             'pdf_eleresi_ut' => 'nullable',
             'ha_url'         => 'nullable|url|max:500',
             'ha_token'       => 'nullable|string|max:500',
+            'ha_webhook_secret' => ['nullable', 'string', 'min:32', 'max:128', 'regex:/^[A-Za-z0-9_-]+$/'],
             'ha_aktiv'       => 'nullable|boolean',
             'anyag_id' => 'nullable|array',
             'anyag_id.*' => 'nullable|exists:anyag,id',
@@ -209,10 +217,14 @@ class MegrendelesController extends Controller
             'varos_id.required' => 'A város kiválasztása kötelező.',
             'utca_hazszam.required' => 'Az utca és házszám megadása kötelező.',
             'ugyfel_id.required' => 'Az ügyfél azonosítójának megadása kötelező.',
-            'szolgaltatas_id.required' => 'A szolgáltatás kiválasztása kötelező.',
-            'szerelo_id.required' => 'A szerelő kiválasztása kötelező.',
-            'munkakezdes_idopontja.required' => 'A munkakezdés időpontjának megadása kötelező.',
-            'munkabefejezes_idopontja.required' => 'A munka befejezésének időpontja kötelező.',
+            'szolgaltatas_id.required' => 'A munkához a szolgáltatás kiválasztása kötelező.',
+            'munkakezdes_idopontja.required' => 'A munkához a munkakezdés időpontja kötelező.',
+            'munkabefejezes_idopontja.required' => 'A munkához a befejezés időpontja kötelező.',
+            'szolgaltatas_id.exists' => 'A kiválasztott szolgáltatás nem létezik.',
+            'szerelo_id.exists' => 'A kiválasztott szerelő nem létezik.',
+            'ha_webhook_secret.min' => 'A webhook-titok legalább 32 karakter legyen.',
+            'ha_webhook_secret.max' => 'A webhook-titok legfeljebb 128 karakter lehet.',
+            'ha_webhook_secret.regex' => 'A webhook-titok csak ékezet nélküli betűt, számot, kötőjelet és aláhúzást tartalmazhat.',
         ]);
 
         $megrendeles = Megrendeles::findOrFail($id);
@@ -231,24 +243,33 @@ class MegrendelesController extends Controller
             \App\Services\EsemenyLogService::ha('ha_token_mentve', 'HA token frissítve', $megrendeles->id, ['ha_url' => $alapAdatok['ha_url']]);
         }
 
+        if ($request->filled('ha_webhook_secret')) {
+            $alapAdatok['ha_webhook_secret'] = $request->input('ha_webhook_secret');
+            \App\Services\EsemenyLogService::ha('ha_webhook_secret_mentve', 'HA webhook-titok frissítve', $megrendeles->id);
+        }
+
         $megrendeles->update($alapAdatok);
 
-        $munka = Munka::findOrFail($request->input('munka_id'));
-        $munka->update($request->only([
-            'szerelo_id', 'szolgaltatas_id', 'leiras', 'munkakezdes_idopontja', 'munkabefejezes_idopontja',
-        ]));
+        if ($vanMunkaAdat) {
+            $munka = $request->filled('munka_id')
+                ? Munka::where('megrendeles_id', $megrendeles->id)->findOrFail($request->input('munka_id'))
+                : Munka::firstOrNew(['megrendeles_id' => $megrendeles->id]);
+            $munka->fill($request->only([
+                'szerelo_id', 'szolgaltatas_id', 'leiras', 'munkakezdes_idopontja', 'munkabefejezes_idopontja',
+            ]))->save();
 
-        FelhasznaltAnyag::where('munka_id', $munka->id)->delete();
+            FelhasznaltAnyag::where('munka_id', $munka->id)->delete();
 
-        $anyagok = $request->input('anyag_id');
-        $mennyisegek = $request->input('mennyiseg');
-        foreach ($anyagok as $index => $anyagId) {
-            if (! empty($anyagId) && isset($mennyisegek[$index])) {
-                FelhasznaltAnyag::create([
-                    'munka_id' => $munka->id,
-                    'anyag_id' => $anyagId,
-                    'mennyiseg' => $mennyisegek[$index],
-                ]);
+            $anyagok = $request->input('anyag_id', []);
+            $mennyisegek = $request->input('mennyiseg', []);
+            foreach ($anyagok as $index => $anyagId) {
+                if (! empty($anyagId) && isset($mennyisegek[$index])) {
+                    FelhasznaltAnyag::create([
+                        'munka_id' => $munka->id,
+                        'anyag_id' => $anyagId,
+                        'mennyiseg' => $mennyisegek[$index],
+                    ]);
+                }
             }
         }
 
