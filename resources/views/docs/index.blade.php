@@ -153,7 +153,7 @@
 
     <div class="docs-callout info">
         <i class="fas fa-info-circle"></i>
-        <span>URL: <strong>http://127.0.0.1:8000</strong> · Stack: Laravel 12 + PHP 8.2 + MySQL + XAMPP</span>
+        <span>URL: <strong>http://127.0.0.1:8000</strong> · Stack: Laravel 13 + PHP 8.5 + MySQL + XAMPP</span>
     </div>
 </div>
 
@@ -164,7 +164,7 @@
     <table>
         <thead><tr><th>Réteg</th><th>Technológia</th><th>Megjegyzés</th></tr></thead>
         <tbody>
-            <tr><td>Backend</td><td>Laravel 12 (PHP 8.2)</td><td>MVC, Eloquent ORM, Policy-alapú jogosultság</td></tr>
+            <tr><td>Backend</td><td>Laravel 13 (PHP 8.5)</td><td>MVC, Eloquent ORM, Policy-alapú jogosultság</td></tr>
             <tr><td>Adatbázis</td><td>MySQL (XAMPP)</td><td>Foreign key-ek, soft delete, ENUM státuszok</td></tr>
             <tr><td>Frontend</td><td>Blade + CSS + JS (vanilla)</td><td>Nincs npm build – direct asset pipeline</td></tr>
             <tr><td>Email</td><td>Laravel Mail (SMTP)</td><td>Számlakiállítás, fizetési értesítő, emlékeztetők, HA offline riasztás</td></tr>

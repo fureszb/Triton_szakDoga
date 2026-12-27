@@ -43,7 +43,7 @@ class SajatSzamlaService
     /**
      * PDF stream visszaadása letöltéshez (mentés nélkül).
      */
-    public function stream(Szamla $szamla, string $filename = null): \Illuminate\Http\Response
+    public function stream(Szamla $szamla, ?string $filename = null): \Illuminate\Http\Response
     {
         $szamla->load(['tetelek', 'megrendeles.ugyfel', 'megrendeles.varos']);
 

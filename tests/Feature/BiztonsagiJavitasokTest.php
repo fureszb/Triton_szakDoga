@@ -212,6 +212,41 @@ class BiztonsagiJavitasokTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    #[Test]
+    public function stripe_fizetes_inditasa_ervenyes_keressel_tovabbit(): void
+    {
+        config(['services.stripe.secret' => 'sk_test_teszt']);
+        $ugyfel = $this->ugyfel();
+        $szamla = $this->szamla($this->megrendeles($ugyfel));
+
+        $kliens = new class implements \Stripe\HttpClient\ClientInterface
+        {
+            public array $params = [];
+
+            public function request($method, $absUrl, $headers, $params, $hasFile, $apiMode = 'v1', $maxNetworkRetries = null)
+            {
+                $this->params = $params;
+
+                return [json_encode(['id' => 'cs_1', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.test/cs_1']), 200, []];
+            }
+        };
+        \Stripe\ApiRequestor::setHttpClient($kliens);
+
+        try {
+            $url = app(StripeService::class)->createCheckoutSession(
+                $szamla->megrendeles, $szamla, 'https://triton.test/siker', 'https://triton.test/megsem'
+            );
+        } finally {
+            \Stripe\ApiRequestor::setHttpClient(null);
+        }
+
+        $this->assertSame('https://checkout.stripe.test/cs_1', $url);
+        $this->assertSame(1270000, $kliens->params['line_items'][0]['price_data']['unit_amount']);
+        $this->assertSame(['card'], $kliens->params['allowed_payment_method_types']);
+        // A Stripe 2026-09-30-as API-ja ezt a paramétert már elutasítja
+        $this->assertArrayNotHasKey('payment_method_types', $kliens->params);
+    }
+
     // ─── 3. Kezdőjelszó ───────────────────────────────────────────────────────
 
     #[Test]

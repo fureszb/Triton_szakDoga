@@ -108,4 +108,7 @@ return [
 
     'prefix' => env('CACHE_PREFIX', Str::slug(env('APP_NAME', 'laravel'), '_').'_cache_'),
 
+    // A gyorsítótárból PHP-objektum nem állítható vissza, így kiszivárgott APP_KEY-jel sem futtatható kód
+    'serializable_classes' => false,
+
 ];

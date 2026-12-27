@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Observers\ModelAuditObserver;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -13,6 +14,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Password::defaults(fn () => Password::min(10));
+
+        // Laravel 13-ban alapértelmezett cél nélkül a kiléptetett felhasználó üres 401-es oldalt kapna
+        AuthenticationException::redirectUsing(fn () => route('login'));
 
         $modelek = [
             \App\Models\Ugyfel::class,
