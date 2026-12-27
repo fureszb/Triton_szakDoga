@@ -23,8 +23,9 @@ class UgyfelController extends Controller
 {
     public function index()
     {
-        $sort_by = request()->query('sort_by', 'id');
-        $sort_dir = request()->query('sort_dir', 'asc');
+        // Csak ismert oszlop és irány juthat a lekérdezésbe
+        $sort_by = in_array(request()->query('sort_by'), ['nev', 'email', 'created_at'], true) ? request()->query('sort_by') : 'id';
+        $sort_dir = request()->query('sort_dir') === 'desc' ? 'desc' : 'asc';
         $keyword = request()->input('search');
 
         $query = Ugyfel::orderBy($sort_by, $sort_dir);
@@ -49,11 +50,11 @@ class UgyfelController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'nev' => ['required', 'regex:/^[\p{L} -]+$/u', 'min:3'],
-            'email' => ['required', 'regex:/^\S+@\S+\.\S+$/', 'min:3', 'email', 'unique:users', 'unique:ugyfel'],
+            'nev' => ['required', 'string', 'regex:/^[\p{L} -]+$/u', 'min:3', 'max:255'],
+            'email' => ['required', 'regex:/^\S+@\S+\.\S+$/', 'min:3', 'max:255', 'email', 'unique:users', 'unique:ugyfel'],
             'telefon' => ['required', 'regex:/^(\+36|06)?[0-9]{9}$/'],
             'szamnev' => ['required', 'string', 'min:3', 'max:255'],
-            'szamcim' => ['required', 'min:3'],
+            'szamcim' => ['required', 'string', 'min:3', 'max:255'],
             'adoszam' => ['nullable', Ugyfel::ADOSZAM_SZABALY],
             'varos_id' => ['required', 'exists:varos,id'],
         ], [
@@ -74,22 +75,26 @@ class UgyfelController extends Controller
             'varos_id.exists' => 'A kiválasztott város nem létezik.',
         ]);
 
-        $user = User::create([
-            'nev' => $request->nev,
-            'email' => $request->email,
-            'password' => Hash::make(Str::random(40)), // senki nem ismeri; az ügyfél a levélben kapott linken állít be sajátot
-        ]);
+        $user = DB::transaction(function () use ($request) {
+            $user = User::create([
+                'nev' => $request->nev,
+                'email' => $request->email,
+                'password' => Hash::make(Str::random(40)), // senki nem ismeri; az ügyfél a levélben kapott linken állít be sajátot
+            ]);
 
-        $ugyfel = new Ugyfel();
-        $ugyfel->user_id = $user->id;
-        $ugyfel->nev = $request->nev;
-        $ugyfel->email = $request->email;
-        $ugyfel->telefonszam = $request->telefon;
-        $ugyfel->szamlazasi_nev = $request->szamnev;
-        $ugyfel->varos_id = $request->varos_id;
-        $ugyfel->szamlazasi_cim = $request->szamcim;
-        $ugyfel->adoszam = $request->adoszam;
-        $ugyfel->save();
+            Ugyfel::create([
+                'user_id' => $user->id,
+                'nev' => $request->nev,
+                'email' => $request->email,
+                'telefonszam' => $request->telefon,
+                'szamlazasi_nev' => $request->szamnev,
+                'varos_id' => $request->varos_id,
+                'szamlazasi_cim' => $request->szamcim,
+                'adoszam' => $request->adoszam,
+            ]);
+
+            return $user;
+        });
 
         try {
             $user->notify(new FiokLetrehozvaNotification(Password::createToken($user)));
@@ -105,15 +110,15 @@ class UgyfelController extends Controller
 
     public function show($id)
     {
-        $ugyfel = Ugyfel::find($id);
-        $varos = Varos::where('id', $ugyfel->varos_id)->first();
+        $ugyfel = Ugyfel::findOrFail($id);
+        $varos = $ugyfel->varos;
 
         return view('ugyfel.show', compact('ugyfel', 'varos'));
     }
 
     public function edit($id)
     {
-        $ugyfel = Ugyfel::find($id);
+        $ugyfel = Ugyfel::findOrFail($id);
         $varosok = Varos::orderBy('Irny_szam')->get();
 
         return view('ugyfel.edit', compact('ugyfel', 'varosok'));
@@ -124,16 +129,15 @@ class UgyfelController extends Controller
         $ugyfel = Ugyfel::findOrFail($id);
 
         $request->validate([
-            'ugyfel_id' => ['required'],
-            'nev' => ['required', 'regex:/^[\p{L} -]+$/u', 'min:3'],
+            'nev' => ['required', 'string', 'regex:/^[\p{L} -]+$/u', 'min:3', 'max:255'],
             'email' => [
-                'required', 'regex:/^\S+@\S+\.\S+$/', 'min:3', 'email',
+                'required', 'regex:/^\S+@\S+\.\S+$/', 'min:3', 'max:255', 'email',
                 Rule::unique('ugyfel')->ignore($ugyfel->id),
                 Rule::unique('users')->ignore($ugyfel->user_id),
             ],
             'telefon' => ['required', 'regex:/^(\+36|06)?[0-9]{9}$/'],
             'szamnev' => ['required', 'string', 'min:3', 'max:255'],
-            'szamcim' => ['required', 'min:3'],
+            'szamcim' => ['required', 'string', 'min:3', 'max:255'],
             'adoszam' => ['nullable', Ugyfel::ADOSZAM_SZABALY],
             'varos_id' => ['required', 'exists:varos,id'],
         ], [
@@ -141,7 +145,6 @@ class UgyfelController extends Controller
             'adoszam.regex' => Ugyfel::ADOSZAM_HIBA,
         ]);
 
-        $ugyfel->id = $request->ugyfel_id;
         $ugyfel->nev = $request->nev;
         $ugyfel->email = $request->email;
         $ugyfel->telefonszam = $request->telefon;
@@ -149,13 +152,12 @@ class UgyfelController extends Controller
         $ugyfel->szamlazasi_cim = $request->szamcim;
         $ugyfel->adoszam = $request->adoszam;
         $ugyfel->varos_id = $request->varos_id;
-        $ugyfel->save();
 
-        $user = User::findOrFail($ugyfel->user_id);
-        $user->update([
-            'nev' => $request->nev,
-            'email' => $request->email,
-        ]);
+        DB::transaction(function () use ($ugyfel) {
+            $ugyfel->save();
+            // Belépési fiók nélküli ügyfél is lehet
+            $ugyfel->user?->update(['nev' => $ugyfel->nev, 'email' => $ugyfel->email]);
+        });
 
         return redirect()->route('ugyfel.index')->with('success', 'Ügyfél sikeresen módosítva!');
     }
@@ -177,20 +179,11 @@ class UgyfelController extends Controller
             $megrendelesek->each->torlesKapcsolatokkal();
             $ugyfel->delete();
         });
-        Storage::delete($megrendelesek->map(fn ($m) => Megrendeles::alairasUtvonal($m->id))->all());
+        Storage::delete($megrendelesek->flatMap(fn ($m) => [
+            Megrendeles::alairasUtvonal($m->id), Megrendeles::szerzodesUtvonal($m->id),
+        ])->all());
 
         return redirect()->route('ugyfel.index')->with('success', 'Ügyfél sikeresen törölve');
-    }
-
-    public function search(Request $request)
-    {
-        $keyword = $request->input('keyword');
-
-        $ugyfelek = Ugyfel::where('nev', 'like', "%$keyword%")
-            ->orWhere('id', $keyword)
-            ->paginate(9);
-
-        return view('ugyfel.index', compact('ugyfelek'));
     }
 
     public function megrendelesek()
@@ -204,7 +197,7 @@ class UgyfelController extends Controller
             ->with([
                 'munkak.szolgaltatas',
                 'munkak.szerelo',
-                'munkak.felhasznalt_anyagok.anyag',
+                'munkak.felhasznaltAnyagok.anyag',
                 'varos',
                 'ugyfel',
                 // osszesSzamla.fizetesek KÖTELEZŐ: a getFizetveAttribute() és
@@ -223,7 +216,6 @@ class UgyfelController extends Controller
         if (! $ugyfelId) {
             return redirect()->route('ugyfel.adataim');
         }
-
 
         $szamlak = Szamla::where('ugyfel_id', $ugyfelId)
             ->whereIn('szamla_tipus', ['szamla', 'dijbekero'])
@@ -254,7 +246,7 @@ class UgyfelController extends Controller
         $ugyfel = Auth::user()->ugyfel;
 
         $szemelyesSzabalyok = [
-            'nev' => ['required', 'regex:/^[\p{L} \-]+$/u', 'min:3'],
+            'nev' => ['required', 'string', 'regex:/^[\p{L} \-]+$/u', 'min:3', 'max:255'],
             'szamlazasi_nev' => ['required', 'string', 'min:3', 'max:255'],
             'szamlazasi_cim' => ['required', 'string', 'min:3', 'max:255'],
             'adoszam' => ['nullable', Ugyfel::ADOSZAM_SZABALY],
@@ -300,7 +292,6 @@ class UgyfelController extends Controller
             $ugyfel->save();
 
             $ugyfel->user->update(['nev' => $request->nev]);
-
         } elseif ($section === 'kapcsolat') {
             $request->validate($telefonSzabaly, $uzenetek);
 

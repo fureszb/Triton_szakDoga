@@ -64,23 +64,8 @@ class EsemenyLogService
         return static::log('emlekezteteto', $tipus, $leiras, $megrendelesId, $meta);
     }
 
-    public static function rendszer(string $tipus, ?string $leiras = null, ?int $megrendelesId = null, array $meta = []): EsemenyLog
-    {
-        return static::log('rendszer', $tipus, $leiras, $megrendelesId, $meta);
-    }
-
     public static function webhook(string $tipus, ?string $leiras = null, ?int $megrendelesId = null, array $meta = []): EsemenyLog
     {
         return static::log('webhook', $tipus, $leiras, $megrendelesId, $meta);
-    }
-
-    public static function auth(string $tipus, ?string $leiras = null, array $meta = []): EsemenyLog
-    {
-        return static::log('auth', $tipus, $leiras, null, $meta);
-    }
-
-    public static function adat(string $tipus, ?string $leiras = null, ?int $megrendelesId = null, array $meta = []): EsemenyLog
-    {
-        return static::log('adat', $tipus, $leiras, $megrendelesId, $meta);
     }
 }

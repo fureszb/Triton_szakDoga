@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Anyag;
+use App\Models\FelhasznaltAnyag;
 use Illuminate\Http\Request;
 
 class AnyagController extends Controller
@@ -31,8 +32,8 @@ class AnyagController extends Controller
     public function update(Request $request, $id)
     {
         $request->validate([
-            'nev' => 'required',
-            'mertekegyseg' => 'required',
+            'nev' => 'required|string|max:255',
+            'mertekegyseg' => 'required|string|max:20',
         ], [
             'nev.required' => 'A név megadása kötelező.',
             'mertekegyseg.required' => 'A mértékegység megadása kötelező.',
@@ -49,6 +50,12 @@ class AnyagController extends Controller
     public function destroy($id)
     {
         $anyag = Anyag::findOrFail($id);
+
+        if (FelhasznaltAnyag::where('anyag_id', $anyag->id)->exists()) {
+            return redirect()->route('anyagok.index')
+                ->with('error', 'Az anyag nem törölhető, mert már felhasználták egy megrendelésnél.');
+        }
+
         $anyag->delete();
 
         return redirect()->route('anyagok.index')->with('success', 'Anyag sikeresen törölve!');
@@ -62,8 +69,8 @@ class AnyagController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'nev' => 'required',
-            'mertekegyseg' => 'required',
+            'nev' => 'required|string|max:255',
+            'mertekegyseg' => 'required|string|max:20',
         ], [
             'nev.required' => 'A név megadása kötelező.',
             'mertekegyseg.required' => 'A mértékegység megadása kötelező.',

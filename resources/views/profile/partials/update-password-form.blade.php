@@ -40,7 +40,7 @@
 
             <div style="padding:10px 14px;background:rgba(201,169,122,0.06);border:1px solid rgba(201,169,122,0.2);border-radius:8px;font-size:12px;color:#64748b;display:flex;align-items:flex-start;gap:8px;">
                 <i class="fas fa-info-circle" style="color:#c9a97a;margin-top:1px;flex-shrink:0;"></i>
-                <span>Használj legalább 8 karakter hosszú, véletlenszerű jelszót a biztonság érdekében.</span>
+                <span>Használj legalább 10 karakter hosszú, véletlenszerű jelszót a biztonság érdekében.</span>
             </div>
 
         </div>

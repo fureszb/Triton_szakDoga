@@ -33,18 +33,8 @@ class AuthServiceProvider extends ServiceProvider
             return $user->role === 'Ugyfel';
         });
 
-        Gate::define('access-uzletkoto', function ($user) {
-            return $user->role === 'Uzletkoto';
-        });
-
         Gate::define('access-admin-or-uzletkoto', function ($user) {
             return in_array($user->role, ['Admin', 'Uzletkoto']);
         });
-
-    }
-
-    public function toResponse($request)
-    {
-        return redirect(RouteServiceProvider::redirectTo());
     }
 }

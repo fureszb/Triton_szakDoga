@@ -148,8 +148,8 @@
     $osszesMunka = $munkak->count();
     $osszesMunkaOra = $munkak->sum(function($m) {
         if ($m->munkakezdes_idopontja && $m->munkabefejezes_idopontja) {
-            return \Carbon\Carbon::parse($m->munkakezdes_idopontja)
-                ->diffInHours(\Carbon\Carbon::parse($m->munkabefejezes_idopontja));
+            return round(\Carbon\Carbon::parse($m->munkakezdes_idopontja)
+                ->diffInMinutes(\Carbon\Carbon::parse($m->munkabefejezes_idopontja)) / 60, 1);
         }
         return 0;
     });
@@ -263,8 +263,8 @@
                 </td>
                 <td style="text-align:center;font-weight:700;">
                     @php
-                        $ora = \Carbon\Carbon::parse($munka->munkakezdes_idopontja)
-                            ->diffInHours(\Carbon\Carbon::parse($munka->munkabefejezes_idopontja));
+                        $ora = round(\Carbon\Carbon::parse($munka->munkakezdes_idopontja)
+                            ->diffInMinutes(\Carbon\Carbon::parse($munka->munkabefejezes_idopontja)) / 60, 1);
                     @endphp
                     {{ $ora }} h
                 </td>

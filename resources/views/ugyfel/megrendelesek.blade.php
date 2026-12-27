@@ -525,15 +525,12 @@
         @foreach ($aktivak as $megrendeles)
             @php
                 $elsoMunka = $megrendeles->munkak->first();
-                $ugyfelId  = $megrendeles->ugyfel->id ?? 0;
-                $ugyfelNev = rawurlencode($megrendeles->ugyfel->nev ?? '');
-                $szoId     = $elsoMunka?->szolgaltatas?->id ?? 0;
                 $mId       = $megrendeles->id;
                 $szolgTipus = $megrendeles->munkak->map(fn($m) => $m->szolgaltatas?->tipus)->filter()->unique()->implode(', ');
                 // Fizetés
                 $ma = \Carbon\Carbon::today();
                 $hatarido = $megrendeles->payment_deadline ? \Carbon\Carbon::parse($megrendeles->payment_deadline) : null;
-                $napokHatra = $hatarido ? $ma->diffInDays($hatarido, false) : null;
+                $napokHatra = $hatarido ? (int) round($ma->diffInDays($hatarido, false)) : null;
                 if ($megrendeles->Fizetve) {
                     $payBadgeClass = 'fizetve'; $payBadgeIcon = 'fa-check-circle'; $payBadgeLabel = 'Fizetve';
                 } elseif ($megrendeles->FuggobenFizetes) {
@@ -565,7 +562,7 @@
                         </div>
                     </div>
                     <div class="m-card-actions">
-                        <a href="{{ url('/download-pdf/' . $ugyfelId . '_' . $ugyfelNev . '_' . $szoId . '_' . $mId) }}"
+                        <a href="{{ route('megrendeles.szerzodes', [$megrendeles, 'letoltes' => 1]) }}"
                            class="m-pdf-btn">
                             <i class="fas fa-file-pdf"></i> PDF
                         </a>
@@ -667,11 +664,11 @@
                                     <div class="m-detail-val">{{ $munka->szerelo->nev }}</div>
                                 </div>
                                 @endif
-                                @if($munka->felhasznalt_anyagok->count())
+                                @if($munka->felhasznaltAnyagok->count())
                                 <div class="m-detail-item wide">
                                     <div class="m-detail-label"><i class="fas fa-boxes"></i> Felhasznált anyagok</div>
                                     <div class="m-detail-val">
-                                        @foreach($munka->felhasznalt_anyagok as $fa)
+                                        @foreach($munka->felhasznaltAnyagok as $fa)
                                             {{ $fa->anyag->nev ?? '?' }} ({{ $fa->mennyiseg }} {{ $fa->anyag->mertekegyseg ?? '' }})@if(!$loop->last), @endif
                                         @endforeach
                                     </div>
@@ -698,9 +695,6 @@
         @foreach ($befejezettek as $megrendeles)
             @php
                 $elsoMunka   = $megrendeles->munkak->first();
-                $ugyfelId    = $megrendeles->ugyfel->id ?? 0;
-                $ugyfelNev   = rawurlencode($megrendeles->ugyfel->nev ?? '');
-                $szoId       = $elsoMunka?->szolgaltatas?->id ?? 0;
                 $mId         = $megrendeles->id;
                 $collapseId  = 'mc-' . $mId;
                 $szolgTipus  = $megrendeles->munkak->map(fn($m) => $m->szolgaltatas?->tipus)->filter()->unique()->implode(', ');
@@ -709,7 +703,7 @@
                 // Fizetés
                 $ma2 = \Carbon\Carbon::today();
                 $hatarido2 = $megrendeles->payment_deadline ? \Carbon\Carbon::parse($megrendeles->payment_deadline) : null;
-                $napokHatra2 = $hatarido2 ? $ma2->diffInDays($hatarido2, false) : null;
+                $napokHatra2 = $hatarido2 ? (int) round($ma2->diffInDays($hatarido2, false)) : null;
                 if ($megrendeles->Fizetve) {
                     $payBadgeClass2 = 'fizetve'; $payBadgeIcon2 = 'fa-check-circle'; $payBadgeLabel2 = 'Fizetve';
                 } elseif ($megrendeles->FuggobenFizetes) {
@@ -747,7 +741,7 @@
                         </div>
                     </div>
                     <div class="m-card-actions">
-                        <a href="{{ url('/download-pdf/' . $ugyfelId . '_' . $ugyfelNev . '_' . $szoId . '_' . $mId) }}"
+                        <a href="{{ route('megrendeles.szerzodes', [$megrendeles, 'letoltes' => 1]) }}"
                            class="m-pdf-btn"
                            onclick="event.stopPropagation()">
                             <i class="fas fa-file-pdf"></i> PDF
@@ -837,11 +831,11 @@
                                         <div class="m-detail-val">{{ $munka->szerelo->nev }}</div>
                                     </div>
                                     @endif
-                                    @if($munka->felhasznalt_anyagok->count())
+                                    @if($munka->felhasznaltAnyagok->count())
                                     <div class="m-detail-item wide">
                                         <div class="m-detail-label"><i class="fas fa-boxes"></i> Felhasznált anyagok</div>
                                         <div class="m-detail-val">
-                                            @foreach($munka->felhasznalt_anyagok as $fa)
+                                            @foreach($munka->felhasznaltAnyagok as $fa)
                                                 {{ $fa->anyag->nev ?? '?' }} ({{ $fa->mennyiseg }} {{ $fa->anyag->mertekegyseg ?? '' }})@if(!$loop->last), @endif
                                             @endforeach
                                         </div>

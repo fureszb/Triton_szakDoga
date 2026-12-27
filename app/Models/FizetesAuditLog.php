@@ -93,16 +93,4 @@ class FizetesAuditLog extends Model
             'ip_cim' => request()->ip(),
         ]);
     }
-
-    // ─── Scopes ───────────────────────────────────────────────────────────────
-
-    public function scopeEsemeny($query, string $esemeny)
-    {
-        return $query->where('esemeny', $esemeny);
-    }
-
-    public function scopeSzamlahoz($query, int $szamlaId)
-    {
-        return $query->where('szamla_id', $szamlaId);
-    }
 }

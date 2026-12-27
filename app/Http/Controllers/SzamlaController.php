@@ -9,8 +9,8 @@ use App\Models\Megrendeles;
 use App\Models\Szamla;
 use App\Models\SzamlaTetel;
 use App\Services\BillingoService;
+use App\Services\FizetesService;
 use App\Services\SajatSzamlaService;
-use App\Services\SzamlaService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,13 +18,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class SzamlaController extends Controller
 {
     public function __construct(
         protected BillingoService $billingo,
         protected SajatSzamlaService $sajatPdf,
-        protected SzamlaService $szamlaService,
+        protected FizetesService $fizetesek,
     ) {
     }
 
@@ -111,7 +112,9 @@ class SzamlaController extends Controller
         }
 
         $megrendelesek = Megrendeles::with('ugyfel')
-            ->whereDoesntHave('osszesSzamla', fn ($q) => $q->where('szamla_tipus', 'szamla'))
+            // Ugyanaz a feltétel, mint a Megrendeles::szamlazasiAkadaly() számlára
+            ->whereDoesntHave('tobbSzamla', fn ($q) => $q->where('statusz', '!=', 'stornozva'))
+            ->whereDoesntHave('tobbDijbekero', fn ($q) => $q->whereNotIn('statusz', ['fizetve', 'stornozva']))
             ->orderBy('id', 'desc')
             ->get();
 
@@ -132,9 +135,9 @@ class SzamlaController extends Controller
             'tetelek' => 'required|array|min:1',
             'tetelek.*.tetel_tipus' => 'required|in:anyag,munkaora,egyeb',
             'tetelek.*.nev' => 'required|string|max:255',
-            'tetelek.*.mennyiseg' => 'required|numeric|min:0.001',
+            'tetelek.*.mennyiseg' => 'required|numeric|min:0.001|max:999999',
             'tetelek.*.mertekegyseg' => 'required|string|max:20',
-            'tetelek.*.egyseg_netto_ar' => 'required|numeric|min:0',
+            'tetelek.*.egyseg_netto_ar' => 'required|numeric|min:0|max:99999999',
             'tetelek.*.afa_kulcs' => 'required|in:0,5,27',
         ], [
             'megrendeles_id.required' => 'A megrendelés kiválasztása kötelező.',
@@ -148,6 +151,12 @@ class SzamlaController extends Controller
         $megrendeles = Megrendeles::findOrFail($request->megrendeles_id);
 
         $szamla = DB::transaction(function () use ($request, $megrendeles) {
+            // Zárolva ellenőrizzük, hogy dupla kattintásra se készüljön két számla
+            Megrendeles::whereKey($megrendeles->id)->lockForUpdate()->first();
+            if ($akadaly = $megrendeles->szamlazasiAkadaly($request->szamla_tipus)) {
+                throw ValidationException::withMessages(['megrendeles_id' => $akadaly]);
+            }
+
             $szamla = Szamla::create([
                 'megrendeles_id' => $megrendeles->id,
                 'ugyfel_id' => $megrendeles->ugyfel_id,
@@ -189,8 +198,8 @@ class SzamlaController extends Controller
 
     public function edit(Szamla $szamla)
     {
-        if (in_array($szamla->statusz, ['fizetve', 'stornozva'])) {
-            return back()->with('error', 'Lezárt számla nem módosítható.');
+        if (! $szamla->szerkesztheto()) {
+            return back()->with('error', 'Lezárt vagy már kiállított számla nem módosítható.');
         }
         $szamla->load('tetelek');
 
@@ -201,13 +210,13 @@ class SzamlaController extends Controller
 
     public function update(Request $request, Szamla $szamla)
     {
-        if (in_array($szamla->statusz, ['fizetve', 'stornozva'])) {
-            return back()->with('error', 'Lezárt számla nem módosítható.');
+        if (! $szamla->szerkesztheto()) {
+            return back()->with('error', 'Lezárt vagy már kiállított számla nem módosítható.');
         }
 
         $request->validate([
-            'teljesites_datum' => 'nullable|date',
-            'fizetesi_hatarido' => 'nullable|date',
+            'teljesites_datum' => 'sometimes|required|date',
+            'fizetesi_hatarido' => 'sometimes|required|date',
             'fizetesi_mod' => 'nullable|in:stripe,banki_atutalas,keszpenz',
             'megjegyzes' => 'nullable|string|max:1000',
         ]);
@@ -231,100 +240,26 @@ class SzamlaController extends Controller
 
     public function markAsPaid(Request $request, Szamla $szamla)
     {
-        if ($szamla->statusz === 'fizetve') {
-            return back()->with('info', 'A számla már fizetve van.');
-        }
+        $adat = $request->validate([
+            'mod' => 'nullable|in:stripe,banki_atutalas,keszpenz',
+            'hivatkozas' => 'nullable|string|max:100',
+        ]);
 
         if ($szamla->statusz === 'stornozva' || $szamla->szamla_tipus === 'storno') {
             return back()->with('error', 'Stornózott számla nem jelölhető fizetettnek.');
         }
 
-        $fizetesiMod = $request->get('mod', 'banki_atutalas');
-        $veglegSzamla = null;
+        try {
+            $vegleges = $this->fizetesek->keziRogzites($szamla, $adat['mod'] ?? 'banki_atutalas', $adat['hivatkozas'] ?? null);
+        } catch (\Throwable $e) {
+            Log::error("Kézi fizetésrögzítés hiba (számla #{$szamla->szamla_id}): ".$e->getMessage());
 
-        DB::transaction(function () use ($request, $szamla, $fizetesiMod, &$veglegSzamla) {
-            $regi = $szamla->statusz;
-            $szamla->update(['statusz' => 'fizetve', 'fizetesi_mod' => $fizetesiMod]);
-
-            // Ha az ügyfél korábban bejelentett átutalást (fuggoben rekord),
-            // azt frissítjük fizettévé – nincs árva rekord az adatbázisban
-            $meglevoFuggoben = Fizetes::where('szamla_id', $szamla->szamla_id)
-                ->where('statusz', Fizetes::STATUSZ_FUGGOBEN)
-                ->where('fizetes_mod', 'banki_atutalas')
-                ->first();
-
-            if ($meglevoFuggoben) {
-                $meglevoFuggoben->update([
-                    'statusz'           => Fizetes::STATUSZ_FIZETVE,
-                    'fizetes_idopontja' => now(),
-                    'megjegyzes'        => trim($meglevoFuggoben->megjegyzes . ' – Admin által jóváhagyva.'),
-                ]);
-            } else {
-                Fizetes::create([
-                    'szamla_id'        => $szamla->szamla_id,
-                    'megrendeles_id'   => $szamla->megrendeles_id,
-                    'ugyfel_id'        => $szamla->ugyfel_id,
-                    'fizetes_mod'      => $fizetesiMod,
-                    'osszeg'           => $szamla->brutto_osszeg,
-                    'deviza'           => 'HUF',
-                    'statusz'          => Fizetes::STATUSZ_FIZETVE,
-                    'fizetes_idopontja'=> now(),
-                    'banki_hivatkozas' => $request->get('hivatkozas'),
-                    'megjegyzes'       => 'Manuálisan rögzítve',
-                ]);
-            }
-
-            FizetesAuditLog::naplo(
-                $szamla->szamla_id,
-                'manualis_fizetes',
-                ['regi' => ['statusz' => $regi], 'uj' => ['statusz' => 'fizetve']],
-                megrendelesId: $szamla->megrendeles_id
-            );
-
-            // Ha díjbekérő: automatikus végleges számla generálás
-            if ($szamla->szamla_tipus === Szamla::TIPUS_DIJBEKERO) {
-                try {
-                    $szamla->load('tetelek');
-                    $veglegSzamla = $this->szamlaService->dijbekerobolVeglesSzamla($szamla, $fizetesiMod);
-                } catch (\Throwable $e) {
-                    Log::error('Végleges számla generálás hiba (markAsPaid): '.$e->getMessage());
-                }
-            } else {
-                $veglegSzamla = $szamla;
-            }
-
-            // Billingo kiállítás a végleges számlára
-            if ($veglegSzamla && ! $veglegSzamla->billingo_id && $this->billingo->isConfigured()) {
-                try {
-                    $adatok = $this->billingo->createInvoiceFromSzamla($veglegSzamla->fresh());
-                    $veglegSzamla->update([
-                        'billingo_id' => $adatok['id'],
-                        'billingo_szam' => $adatok['invoice_number'],
-                        'billingo_pdf_url' => $adatok['pdf_url'],
-                    ]);
-                } catch (\Throwable $e) {
-                    Log::error('Billingo markAsPaid hiba: '.$e->getMessage());
-                }
-            }
-        });
-
-        // Email az ügyfélnek a végleges számlával
-        $email = $szamla->ugyfel?->email ?? $szamla->megrendeles?->ugyfel?->email;
-        if ($email && $veglegSzamla) {
-            try {
-                Mail::to($email)->send(new SzamlaKiallitasMail($veglegSzamla->fresh()));
-                FizetesAuditLog::naplo(
-                    $veglegSzamla->szamla_id,
-                    'ertesito_email_kuldve',
-                    ['uj' => ['email' => $email, 'tipus' => 'szamla_kiallitas', 'trigger' => 'mark_as_paid']],
-                    megrendelesId: $szamla->megrendeles_id
-                );
-            } catch (\Throwable $e) {
-                Log::error('Email hiba (markAsPaid): '.$e->getMessage());
-            }
+            return back()->with('error', 'A fizetés rögzítése nem sikerült, semmi sem változott. Kérjük, próbáld újra.');
         }
 
-        $szamla->megrendeles->load('tobbSzamla')->frissitStatusz();
+        if (! $vegleges) {
+            return back()->with('info', 'A számla már fizetve van.');
+        }
 
         $uzenet = $szamla->szamla_tipus === Szamla::TIPUS_DIJBEKERO
             ? 'Díjbekérő fizetve jelölve és végleges számla automatikusan kiállítva.'
@@ -345,12 +280,19 @@ class SzamlaController extends Controller
             return back()->with('error', 'A számla Billingóban is ki van állítva, de a Billingo API nincs konfigurálva, ezért nem stornózható.');
         }
 
+        $zar = $this->billingo->zar($szamla);
+        if (! $zar->get()) {
+            return back()->with('error', 'A számla kiállítása vagy stornózása már folyamatban van.');
+        }
+
         try {
             $stornozva = $this->stornoVegrehajtasa($szamla);
         } catch (\Throwable $e) {
             Log::error('Stornó hiba (#'.$szamla->szamla_id.'): '.$e->getMessage());
 
             return back()->with('error', 'A stornózás nem sikerült, a számla változatlan maradt: '.$e->getMessage());
+        } finally {
+            $zar->release();
         }
 
         if (! $stornozva) {
@@ -371,7 +313,7 @@ class SzamlaController extends Controller
                 return false;
             }
 
-            $szamla->load('tetelek');
+            $szamla->refresh()->load('tetelek');
             $szamla->update(['statusz' => 'stornozva']);
 
             // A stornózott számlára bejelentett átutalás ne blokkolja az új számla fizetését
@@ -439,28 +381,18 @@ class SzamlaController extends Controller
             return back()->with('error', 'Stornózott számla nem állítható ki Billingóban.');
         }
 
+        if ($szamla->szamla_tipus !== 'szamla') {
+            return back()->with('error', 'Díjbekérőből nem állítható ki számla Billingóban; a végleges számla a kifizetéskor készül el.');
+        }
+
         if ($szamla->billingo_id) {
             return back()->with('info', 'Már ki van állítva Billingo számla ('.$szamla->billingo_szam.').');
         }
 
         try {
-            $megrendeles = $szamla->megrendeles;
-            $adatok = $this->billingo->createInvoiceFromSzamla($szamla);
+            $this->billingo->kiallit($szamla);
 
-            $szamla->update([
-                'billingo_id' => $adatok['id'],
-                'billingo_szam' => $adatok['invoice_number'],
-                'billingo_pdf_url' => $adatok['pdf_url'],
-            ]);
-
-            FizetesAuditLog::naplo(
-                $szamla->szamla_id,
-                'billingo_szinkron',
-                ['uj' => ['billingo_szam' => $adatok['invoice_number']]],
-                megrendelesId: $szamla->megrendeles_id
-            );
-
-            $email = $megrendeles->ugyfel?->email;
+            $email = $szamla->ugyfel?->email;
             if ($email) {
                 try {
                     Mail::to($email)->send(new SzamlaKiallitasMail($szamla->fresh()));
@@ -469,7 +401,7 @@ class SzamlaController extends Controller
                 }
             }
 
-            return back()->with('success', 'Billingo számla kiállítva: '.($adatok['invoice_number'] ?? ''));
+            return back()->with('success', 'Billingo számla kiállítva: '.$szamla->billingo_szam);
         } catch (\Throwable $e) {
             Log::error('Billingo hiba: '.$e->getMessage());
 
@@ -485,12 +417,7 @@ class SzamlaController extends Controller
         $this->authorizeUgyfelDownload($szamla);
 
         if (! $szamla->billingo_pdf_url && $szamla->billingo_id) {
-            $url = $this->billingo->getInvoicePdfUrl($szamla->billingo_id);
-            if ($url) {
-                $szamla->update(['billingo_pdf_url' => $url]);
-
-                return redirect($url);
-            }
+            $szamla->update(['billingo_pdf_url' => $this->billingo->nyilvanosLink($szamla->billingo_id)]);
         }
 
         if ($szamla->billingo_pdf_url) {
@@ -504,6 +431,10 @@ class SzamlaController extends Controller
 
     public function sajatKiallitas(Szamla $szamla)
     {
+        if ($szamla->billingo_id) {
+            return back()->with('error', 'Ez a számla a Billingóban már elkészült, saját sablonnal nem állítható ki még egyszer.');
+        }
+
         if ($szamla->sajat_pdf_path && Storage::exists($szamla->sajat_pdf_path)) {
             return back()->with('info', 'Saját számla már ki van állítva. Töltsd le, vagy állíts ki újat.');
         }
@@ -573,28 +504,5 @@ class SzamlaController extends Controller
 
             return back()->with('error', 'Teszt PDF generálás sikertelen: '.$e->getMessage());
         }
-    }
-
-    // ─── Legacy Billingo (régi route-okhoz – backward compat) ────────────────
-
-    public function legacyBillingoCreate(Megrendeles $megrendeles)
-    {
-        // Átirányítás az új számlára, ha van
-        $szamla = $megrendeles->szamla;
-        if ($szamla) {
-            return $this->billingoKiallitas($szamla);
-        }
-
-        return back()->with('error', 'Ehhez a megrendeléshez nincs létrehozva számla az új rendszerben.');
-    }
-
-    public function legacyDownload(Megrendeles $megrendeles)
-    {
-        $szamla = $megrendeles->szamla;
-        if ($szamla) {
-            return $this->download($szamla);
-        }
-
-        return back()->with('error', 'Ehhez a megrendeléshez nincs számla.');
     }
 }

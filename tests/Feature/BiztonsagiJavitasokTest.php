@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Stripe\Checkout\Session as StripeSession;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class BiztonsagiJavitasokTest extends TestCase
@@ -41,7 +42,7 @@ class BiztonsagiJavitasokTest extends TestCase
         Mail::fake();
         Notification::fake();
         Storage::fake(config('filesystems.default'));
-        config(['services.billingo.api_key' => '']);
+        config(['services.billingo.api_key' => '', 'services.stripe.webhook_secret' => 'whsec_teszt']);
 
         // A szerződés-PDF-ek ne a valódi storage mappába kerüljenek
         $this->tarolo = sys_get_temp_dir().'/triton_teszt_'.uniqid();
@@ -136,7 +137,7 @@ class BiztonsagiJavitasokTest extends TestCase
 
     // ─── 1. Sikeres fizetés oldala ────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function stripe_igazolas_nelkul_a_szamla_nyitott_marad(): void
     {
         $ugyfel = $this->ugyfel();
@@ -160,7 +161,7 @@ class BiztonsagiJavitasokTest extends TestCase
         $this->assertSame(0, Fizetes::count());
     }
 
-    /** @test */
+    #[Test]
     public function igazolt_fizetes_egyszer_konyvelodik_a_ket_csatornan(): void
     {
         config(['services.stripe.webhook_secret' => 'whsec_teszt']);
@@ -183,7 +184,7 @@ class BiztonsagiJavitasokTest extends TestCase
 
     // ─── 2. Stripe webhook ────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function webhook_ervenytelen_alairast_es_hianyzo_titkot_elutasit(): void
     {
         $szamla = $this->szamla($this->megrendeles($this->ugyfel()));
@@ -198,7 +199,7 @@ class BiztonsagiJavitasokTest extends TestCase
         $this->assertSame('fuggoben', $szamla->fresh()->statusz);
     }
 
-    /** @test */
+    #[Test]
     public function lezart_szamlara_erkezo_fizetes_rogzul_de_nem_nyitja_ujra(): void
     {
         config(['services.stripe.webhook_secret' => 'whsec_teszt']);
@@ -213,7 +214,7 @@ class BiztonsagiJavitasokTest extends TestCase
 
     // ─── 3. Kezdőjelszó ───────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function uj_ugyfel_egyedi_linken_allit_be_jelszot(): void
     {
         $this->actingAs($this->user('Uzletkoto'))->post('/ugyfel', [
@@ -241,19 +242,16 @@ class BiztonsagiJavitasokTest extends TestCase
 
     // ─── 4. Szerződés letöltése ───────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function szerzodest_csak_a_tulajdonos_es_a_munkatars_nyithat_meg(): void
     {
         $ugyfel = $this->ugyfel();
         $megrendeles = $this->megrendeles($ugyfel);
-        $munka = $this->munka($megrendeles);
         $idegen = $this->ugyfel('Idegen Béla');
+        Storage::put(Megrendeles::szerzodesUtvonal($megrendeles->id), '%PDF-teszt');
 
-        $nev = "{$ugyfel->id}_{$ugyfel->nev}_{$munka->szolgaltatas_id}_{$megrendeles->id}";
-        file_put_contents(storage_path("app/public/{$nev}.pdf"), '%PDF-teszt');
-
-        foreach (['view-pdf', 'download-pdf'] as $utvonal) {
-            $url = "/{$utvonal}/".rawurlencode($nev);
+        foreach (['', '?letoltes=1'] as $mod) {
+            $url = "/megrendeles/{$megrendeles->id}/szerzodes{$mod}";
             $this->actingAs($idegen->user)->get($url)->assertNotFound();
             $this->actingAs($ugyfel->user)->get($url)->assertOk();
             $this->actingAs($this->user('Uzletkoto'))->get($url)->assertOk();
@@ -274,7 +272,7 @@ class BiztonsagiJavitasokTest extends TestCase
 
     // ─── 5. Aláírás ───────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function az_alairas_a_sajat_megrendelesehez_kerul(): void
     {
         $ugyfel = $this->ugyfel();
@@ -298,7 +296,7 @@ class BiztonsagiJavitasokTest extends TestCase
         Storage::assertExists(Megrendeles::alairasUtvonal($alairt->id));
 
         $cegadat = \App\Models\Cegadat::get();
-        $html = fn ($m) => view('mail', ['megrendeles' => $m, 'cegadat' => $cegadat, 'imgPathSzerelo' => 'nincs.png'])->render();
+        $html = fn ($m) => view('mail', ['megrendeles' => $m, 'cegadat' => $cegadat, 'szereloAlairas' => null])->render();
         $this->assertStringContainsString(self::PNG, $html($alairt));
         $this->assertStringNotContainsString('alt="Megrendelő aláírása"', $html(Megrendeles::find($minta->megrendeles_id)));
 
@@ -306,53 +304,362 @@ class BiztonsagiJavitasokTest extends TestCase
         Storage::assertMissing(Megrendeles::alairasUtvonal($alairt->id));
     }
 
-    /** @test */
+    #[Test]
     public function regi_alairt_szerzodes_ujrakuldeskor_nem_irodik_felul(): void
     {
         $ugyfel = $this->ugyfel();
         $megrendeles = $this->megrendeles($ugyfel);
-        $munka = $this->munka($megrendeles);
-        $pdf = storage_path("app/public/{$ugyfel->id}_{$ugyfel->nev}_{$munka->szolgaltatas_id}_{$megrendeles->id}.pdf");
-        file_put_contents($pdf, '%PDF-regi-alairt');
+        $this->munka($megrendeles);
+        $pdf = Megrendeles::szerzodesUtvonal($megrendeles->id);
+        Storage::put($pdf, '%PDF-regi-alairt');
         $this->actingAs($this->user('Uzletkoto'));
 
         $this->post("/megrendeles/{$megrendeles->id}/email-ujra")->assertSessionHas('success');
-        $this->assertSame('%PDF-regi-alairt', file_get_contents($pdf));
+        $this->assertSame('%PDF-regi-alairt', Storage::get($pdf));
 
         Storage::put(Megrendeles::alairasUtvonal($megrendeles->id), base64_decode(self::PNG));
         $this->post("/megrendeles/{$megrendeles->id}/email-ujra")->assertSessionHas('success');
-        $this->assertNotSame('%PDF-regi-alairt', file_get_contents($pdf));
+        $this->assertNotSame('%PDF-regi-alairt', Storage::get($pdf));
     }
 
     // ─── 6. Billingo-összeg ───────────────────────────────────────────────────
 
-    /** @test */
-    public function billingo_a_netto_egysegarat_kapja_kifizetett_szamlanal_is(): void
+    private function billingoBekapcsolas(array $valaszok = []): void
     {
         config(['services.billingo.api_key' => 'teszt', 'services.billingo.block_id' => '1']);
         $this->app->forgetInstance(BillingoService::class);
-        Http::fake([
-            '*/download' => Http::response(['url' => 'https://pelda.test/1.pdf']),
-            '*/documents' => Http::response(['id' => 1, 'invoice_number' => 'T-1']),
+        Http::fake($valaszok + [
+            '*/documents/1/public-url' => Http::response(['public_url' => 'https://pelda.test/1.pdf']),
+            '*/partners' => Http::response(['id' => 55], 201),
+            '*/documents' => Http::response(['id' => 1, 'invoice_number' => 'T-1', 'gross_total' => 12700], 201),
         ]);
-        $szamla = $this->szamla($this->megrendeles($this->ugyfel()), 'szamla', 'fizetve');
+    }
 
-        $this->actingAs($this->user('Admin'))->post("/szamlak/{$szamla->szamla_id}/billingo")->assertSessionHas('success');
+    #[Test]
+    public function billingo_szamla_az_api_leiras_szerint_keszul(): void
+    {
+        $this->billingoBekapcsolas();
+        $ugyfel = $this->ugyfel();
+        $szamla = $this->szamla($this->megrendeles($ugyfel), 'szamla', 'fizetve');
+        $szamla->update(['fizetesi_mod' => 'banki_atutalas']);
+        $this->actingAs($this->user('Admin'));
+
+        $this->post("/szamlak/{$szamla->szamla_id}/billingo")->assertSessionHas('success');
 
         Http::assertSent(function ($keres) {
-            if ($keres->method() !== 'POST') {
+            if (! str_ends_with($keres->url(), '/documents')) {
                 return false;
             }
             $tetel = $keres['items'][0];
 
-            return count($keres['items']) === 1 && $tetel['unit_price_type'] === 'net'
+            return $keres['partner_id'] === 55 && $keres['payment_method'] === 'wire_transfer' && $keres['paid'] === true
+                && count($keres['items']) === 1 && $tetel['unit_price_type'] === 'net'
                 && $tetel['unit_price'] == 1000 && $tetel['quantity'] == 10 && $tetel['vat'] === '27%';
         });
+        Http::assertSent(fn ($k) => str_ends_with($k->url(), '/partners') && $k['address']['city'] === $ugyfel->varos->nev);
+        $this->assertSame('https://pelda.test/1.pdf', $szamla->fresh()->billingo_pdf_url);
+        $this->get("/szamlak/{$szamla->szamla_id}/letoltes")->assertRedirect('https://pelda.test/1.pdf');
+
+        // Másodszorra nem készül új számla, a partnert pedig adatváltozásig újrahasználjuk
+        $this->post("/szamlak/{$szamla->szamla_id}/billingo")->assertSessionHas('info');
+        Http::assertSentCount(3);
+        $this->assertSame(55, (int) $ugyfel->fresh()->billingo_partner_id);
+        $ugyfel->fresh()->update(['szamlazasi_nev' => 'Új Név Kft.']);
+        $this->assertNull($ugyfel->fresh()->billingo_partner_id);
+    }
+
+    #[Test]
+    public function billingo_szam_nem_vesz_el_ha_a_pdf_link_hibas(): void
+    {
+        $this->billingoBekapcsolas(['*/documents/1/public-url' => Http::response('hiba', 500)]);
+        $szamla = $this->szamla($this->megrendeles($this->ugyfel()));
+
+        $this->actingAs($this->user('Admin'))->post("/szamlak/{$szamla->szamla_id}/billingo")->assertSessionHas('success');
+
+        $this->assertSame(1, $szamla->fresh()->billingo_id);
+        $this->put("/szamlak/{$szamla->szamla_id}", ['megjegyzes' => 'x'])->assertSessionHas('error');
+        $this->post(route('szamlak.sajat', $szamla))->assertSessionHas('error');
+
+        $sajat = $this->szamla($this->megrendeles($this->ugyfel()));
+        $this->post(route('szamlak.sajat', $sajat))->assertSessionHas('success');
+        $this->put("/szamlak/{$sajat->szamla_id}", ['fizetesi_hatarido' => '2030-01-01'])->assertSessionHas('error');
+    }
+
+    #[Test]
+    public function dijbekerobol_nem_allithato_ki_szamla_a_billingoban(): void
+    {
+        $this->billingoBekapcsolas();
+        $dijbekero = $this->szamla($this->megrendeles($this->ugyfel()), 'dijbekero');
+
+        $this->actingAs($this->user('Admin'))->post("/szamlak/{$dijbekero->szamla_id}/billingo")->assertSessionHas('error');
+        Http::assertNothingSent();
+
+        // Kifizetéskor viszont a belőle készült végleges számla megy ki
+        $this->post("/szamlak/{$dijbekero->szamla_id}/fizetve", ['mod' => 'keszpenz'])->assertSessionHas('success');
+        $vegleges = Szamla::where('dijbekero_szamla_id', $dijbekero->szamla_id)->sole();
+        $this->assertSame(1, $vegleges->billingo_id);
+        $this->assertNull($dijbekero->fresh()->billingo_id);
+        $this->assertSame('keszpenz', Fizetes::sole()->fizetes_mod);
+    }
+
+    // ─── Fizetések és számlák egységessége ────────────────────────────────────
+
+    #[Test]
+    public function fizetes_konyvelese_mindent_vagy_semmit(): void
+    {
+        $dijbekero = $this->szamla($this->megrendeles($this->ugyfel()), 'dijbekero');
+        $this->actingAs($this->user('Admin'));
+        $this->partialMock(\App\Services\SzamlaService::class)
+            ->shouldReceive('dijbekerobolVeglesSzamla')->andThrow(new \RuntimeException('hiba'));
+
+        $this->post("/szamlak/{$dijbekero->szamla_id}/fizetve")->assertSessionHas('error');
+        $this->post("/megrendeles/{$dijbekero->megrendeles_id}/fizetve")->assertSessionHas('error');
+        $this->webhook($this->stripeSession($dijbekero))->assertStatus(500); // a Stripe így újraküldi
+
+        $this->assertSame('fuggoben', $dijbekero->fresh()->statusz);
+        $this->assertSame(0, Fizetes::count());
+    }
+
+    #[Test]
+    public function fizetesi_mod_csak_ismert_ertek_lehet(): void
+    {
+        $szamla = $this->szamla($this->megrendeles($this->ugyfel()));
+
+        $this->actingAs($this->user('Admin'))->post("/szamlak/{$szamla->szamla_id}/fizetve", ['mod' => 'bitcoin'])
+            ->assertSessionHasErrors('mod');
+        $this->assertSame('fuggoben', $szamla->fresh()->statusz);
+    }
+
+    #[Test]
+    public function bejelentett_utalas_mellett_nem_indul_masik_fizetes(): void
+    {
+        $ugyfel = $this->ugyfel();
+        $szamla = $this->szamla($this->megrendeles($ugyfel));
+        $url = "/megrendeles/{$szamla->megrendeles_id}/fizet";
+        $this->actingAs($ugyfel->user);
+
+        $this->post("{$url}/atutalas", ['kozlemeny' => 'TR-0001'])->assertOk();
+        $this->post("{$url}/atutalas", ['kozlemeny' => 'TR-0001'])->assertSessionHas('info');
+        $this->post("{$url}/stripe")->assertSessionHas('error');
+        $this->assertSame(1, Fizetes::count());
+
+        // A munkatárs nem az ügyfelek listájára kerül, ahova nincs joga
+        $this->actingAs($this->user('Uzletkoto'))->get($url)->assertRedirect(route('megrendeles.index'));
+
+        // Ha közben mégis kártyával fizetett, az utalás nem marad függőben
+        $this->webhook($this->stripeSession($szamla))->assertOk();
+        $this->assertSame(['fizetve', 'sikertelen'], Fizetes::orderBy('statusz')->pluck('statusz')->all());
+    }
+
+    #[Test]
+    public function egy_megrendeleshez_egy_ervenyes_szamla_allithato_ki(): void
+    {
+        $megrendeles = $this->megrendeles($this->ugyfel());
+        $adatok = fn ($tipus) => [
+            'megrendeles_id' => $megrendeles->id, 'szamla_tipus' => $tipus, 'kiallitas_datum' => '2026-01-01',
+            'teljesites_datum' => '2026-01-01', 'fizetesi_hatarido' => '2026-01-09',
+            'tetelek' => [['tetel_tipus' => 'anyag', 'nev' => 'Kábel', 'mennyiseg' => 1, 'mertekegyseg' => 'm', 'egyseg_netto_ar' => 1000, 'afa_kulcs' => 27]],
+        ];
+        $this->actingAs($this->user('Admin'));
+
+        $this->post('/szamlak', $adatok('dijbekero'))->assertSessionHasNoErrors();
+        $this->post('/szamlak', $adatok('dijbekero'))->assertSessionHasErrors('megrendeles_id');
+        $this->post('/szamlak', $adatok('szamla'))->assertSessionHasErrors('megrendeles_id');
+
+        // Stornó után újra kiállítható, és az űrlapon is választható
+        $dijbekero = Szamla::sole();
+        $this->get("/szamlak/{$dijbekero->szamla_id}")->assertSee('Stornó kiállítása');
+        $this->post("/szamlak/{$dijbekero->szamla_id}/storno")->assertSessionHas('success');
+        $this->get('/szamlak/create')->assertSee("<option value=\"{$megrendeles->id}\"", false);
+        $this->post('/szamlak', $adatok('szamla'))->assertSessionHasNoErrors();
+        $this->post('/szamlak', $adatok('szamla'))->assertSessionHasErrors('megrendeles_id');
+    }
+
+    #[Test]
+    public function fizetett_szamlahoz_nem_megy_emlekezteto(): void
+    {
+        $szamla = $this->szamla($this->megrendeles($this->ugyfel()), 'szamla', 'fizetve');
+
+        $this->actingAs($this->user('Admin'))->post("/emlekeztetok/{$szamla->szamla_id}/kuldes")->assertSessionHas('error');
+        Mail::assertNothingSent();
+    }
+
+    #[Test]
+    public function hatarido_napja_meg_nem_lejart(): void
+    {
+        $this->travelTo('2026-06-10 23:30');
+        $szamla = $this->szamla($this->megrendeles($this->ugyfel()));
+
+        foreach (['2026-06-10' => 0, '2026-06-09' => -1, '2026-06-13' => 3, '2026-11-10' => 153] as $datum => $nap) {
+            $szamla->update(['fizetesi_hatarido' => $datum]);
+            $this->assertSame($nap, $szamla->fresh()->hatarido_napok);
+        }
+        $szamla->update(['fizetesi_hatarido' => '2026-06-10']);
+        $this->actingAs($this->user('Admin'))->get("/megrendeles/{$szamla->megrendeles_id}")->assertOk()->assertDontSee('(lejárt)');
+    }
+
+    #[Test]
+    public function szamla_pdf_es_a_levelek_minden_allapotban_elkeszulnek(): void
+    {
+        $ugyfel = $this->ugyfel();
+        $idegen = $this->ugyfel('Idegen Béla');
+        $megrendeles = $this->megrendeles($ugyfel);
+
+        foreach (['dijbekero' => 'fuggoben', 'szamla' => 'fizetve', 'storno' => 'stornozva'] as $tipus => $statusz) {
+            $szamla = $this->szamla($megrendeles, $tipus, $statusz);
+            $szamla->update(['fizetesi_hatarido' => now()->subDays(3)]);
+            $url = "/szamlak/{$szamla->szamla_id}/sajat/letoltes";
+
+            $this->actingAs($ugyfel->user)->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+            $this->actingAs($idegen->user)->get($url)->assertForbidden();
+            $this->actingAs($this->user('Admin'))->get("/szamlak/{$szamla->szamla_id}/teszt")
+                ->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+            foreach ([-3, 0, 3] as $nap) {
+                $this->assertNotEmpty((new \App\Mail\FizetesiEmlekeztetoMail($szamla, $nap))->render());
+            }
+            $this->assertNotEmpty((new \App\Mail\ManualisEmlekeztetoMail($szamla, 'Üzenet'))->render());
+            $this->assertNotEmpty((new SzamlaKiallitasMail($szamla))->render());
+        }
+    }
+
+    // ─── Személyes adatok, belépés, űrlapok ───────────────────────────────────
+
+    #[Test]
+    public function szerelo_alairasa_nem_nyilvanos_es_nem_irhat_mas_fajlt(): void
+    {
+        $this->actingAs($this->user('Admin'));
+        $this->get('/szerelok/create')->assertOk()->assertSee('name="nev"', false)->assertSee('name="telefonszam"', false)->assertSee('name="alairas"', false);
+        $this->post('/save-image2', ['szereloNev' => '../index', 'signatureDataURL' => 'x'])->assertNotFound();
+        $adatok = ['nev' => '../../Kovács', 'telefonszam' => '+36301234567'];
+
+        $this->post('/szerelok', $adatok + ['alairas' => 'data:image/png;base64,'.base64_encode('<?php')])->assertSessionHasErrors('alairas');
+        $this->post('/szerelok', $adatok + ['alairas' => 'data:image/png;base64,'.self::PNG])->assertSessionHas('success');
+
+        $szerelo = Szerelo::where('nev', $adatok['nev'])->sole();
+        Storage::assertExists("alairasok/szerelok/{$szerelo->id}.png");
+        $this->delete("/szerelok/{$szerelo->id}")->assertSessionHas('success');
+        Storage::assertMissing("alairasok/szerelok/{$szerelo->id}.png");
+    }
+
+    #[Test]
+    public function felhasznalt_anyag_nem_torolheto(): void
+    {
+        $anyag = (new \App\Models\Anyag)->forceFill(['nev' => 'Kábel', 'mertekegyseg' => 'm']);
+        $anyag->save();
+        $munka = $this->munka($this->megrendeles($this->ugyfel()));
+        \App\Models\FelhasznaltAnyag::create(['munka_id' => $munka->id, 'anyag_id' => $anyag->id, 'mennyiseg' => 2]);
+        $this->actingAs($this->user('Admin'));
+
+        $this->delete("/anyagok/{$anyag->id}")->assertRedirect(route('anyagok.index'))->assertSessionHas('error');
+        $this->get('/anyagok/create')->assertSee('name="nev"', false)->assertSee('name="mertekegyseg"', false);
+        $this->get("/megrendeles/{$munka->megrendeles_id}/pdf-osszesito")->assertOk();
+    }
+
+    #[Test]
+    public function regi_szerzodesek_atkoltoznek_es_semmi_sem_vesz_el(): void
+    {
+        $ugyfel = $this->ugyfel();
+        $megrendeles = $this->megrendeles($ugyfel);
+        $munka = $this->munka($megrendeles);
+        $jo = "{$ugyfel->id}_{$ugyfel->nev}_{$munka->szolgaltatas_id}_{$megrendeles->id}.pdf";
+        $regi = "2002_Régi Név_1_{$megrendeles->id}.pdf";
+        file_put_contents(storage_path("app/public/{$jo}"), 'jo');
+        file_put_contents(storage_path("app/public/{$regi}"), 'regi');
+        $this->app->usePublicPath($this->tarolo);
+
+        $this->artisan('triton:fajlok-privatba')->assertSuccessful();
+
+        $this->assertSame('jo', Storage::get(Megrendeles::szerzodesUtvonal($megrendeles->id)));
+        $this->assertSame('regi', Storage::get("szerzodesek/regi/{$regi}"));
+        $this->assertSame([], glob(storage_path('app/public/*.pdf')));
+    }
+
+    #[Test]
+    public function ugyfel_azonositoja_es_mas_fiokja_nem_irhato_at(): void
+    {
+        $ugyfel = $this->ugyfel();
+        $masik = $this->ugyfel('Nagy Béla');
+        $admin = $this->user('Admin');
+        $this->actingAs($admin);
+
+        $this->put("/ugyfel/{$ugyfel->id}", [
+            'ugyfel_id' => 99999, 'nev' => 'Kiss Anna', 'email' => $ugyfel->email, 'telefon' => '+36201234567',
+            'szamnev' => 'Kiss Anna', 'szamcim' => 'Fő utca 1.', 'varos_id' => $ugyfel->varos_id,
+        ])->assertSessionHas('success');
+        $this->assertNotNull($ugyfel->fresh());
+        $this->get('/ugyfel/99999')->assertNotFound();
+        $this->get('/ugyfel?sort_by=jelszo&sort_dir=x')->assertOk();
+
+        $this->put("/users/{$ugyfel->user_id}", ['nev' => 'X', 'email' => $ugyfel->email, 'role' => 'Ugyfel', 'ugyfel_id' => $masik->id])
+            ->assertSessionHasErrors('ugyfel_id');
+        $this->assertSame($masik->user_id, $masik->fresh()->user_id);
+
+        $this->put("/users/{$admin->id}", ['nev' => 'X', 'email' => $admin->email, 'role' => 'Ugyfel'])->assertSessionHasErrors('role');
+        $this->delete("/users/{$admin->id}")->assertSessionHas('error');
+        $this->assertSame('Admin', $admin->fresh()->role);
+    }
+
+    #[Test]
+    public function jelszocsere_a_tobbi_eszkozon_kilepteti_a_felhasznalot(): void
+    {
+        $user = $this->user('Uzletkoto');
+        $this->actingAs($user)->get('/profile')->assertOk();
+
+        // Mintha közben egy másik eszközön cseréltek volna jelszót
+        $user->forceFill(['password' => Hash::make('masik-eros-jelszo')])->save();
+
+        $this->get('/profile')->assertRedirect(route('login'));
+        $this->assertGuest();
+    }
+
+    #[Test]
+    public function jelszokeres_nem_arulja_el_kinek_van_fiokja_es_korlatozott(): void
+    {
+        $user = $this->user('Ugyfel');
+
+        $van = $this->post('/forgot-password', ['email' => $user->email])->assertSessionHasNoErrors();
+        $uzenet = session('status');
+        $this->post('/forgot-password', ['email' => 'nincs@triton.test'])->assertSessionHasNoErrors();
+        $this->assertSame($uzenet, session('status'));
+
+        foreach (range(1, 3) as $_) {
+            $this->post('/forgot-password', ['email' => 'nincs@triton.test'])->assertRedirect();
+        }
+        $this->post('/forgot-password', ['email' => 'nincs@triton.test'])->assertTooManyRequests();
+    }
+
+    #[Test]
+    public function biztonsagi_fejlecek_minden_oldalon_ott_vannak(): void
+    {
+        $this->get('/login')->assertHeader('X-Frame-Options', 'SAMEORIGIN')->assertHeader('X-Content-Type-Options', 'nosniff');
+        $valasz = $this->actingAs($this->user('Admin'))->get('/ugyfel')->assertOk();
+        $this->assertStringContainsString('no-store', $valasz->headers->get('Cache-Control'));
+    }
+
+    #[Test]
+    public function ha_kapcsolat_nem_er_el_belso_metaadat_cimet(): void
+    {
+        Http::fake();
+        $token = 'titok';
+
+        $this->assertFalse(\App\Services\HomeAssistantService::testConnection('http://169.254.169.254', $token)['ok']);
+        Http::assertNothingSent();
+        $this->assertTrue(\App\Services\HomeAssistantService::testConnection('http://192.168.1.10:8123', $token)['ok']);
+    }
+
+    #[Test]
+    public function ha_webhook_nem_arulja_el_letezik_e_a_megrendeles(): void
+    {
+        $megrendeles = $this->megrendeles($this->ugyfel());
+
+        $letezo = $this->postJson("/webhooks/ha/{$megrendeles->id}", [])->assertForbidden()->getContent();
+        $this->assertSame($letezo, $this->postJson('/webhooks/ha/99999', [])->assertForbidden()->getContent());
     }
 
     // ─── 7. Stornózott számla ─────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function stornozott_szamla_nem_teheto_fizetette(): void
     {
         $megrendeles = $this->megrendeles($this->ugyfel());
@@ -371,7 +678,7 @@ class BiztonsagiJavitasokTest extends TestCase
         $this->assertSame(1, Fizetes::count());
     }
 
-    /** @test */
+    #[Test]
     public function storno_utan_az_uj_szamla_fizetheto(): void
     {
         $ugyfel = $this->ugyfel();
@@ -386,7 +693,7 @@ class BiztonsagiJavitasokTest extends TestCase
         $this->get('/megrendeles/'.$this->megrendeles($this->ugyfel('Idegen Béla'))->id.'/fizet/megsem')->assertForbidden();
     }
 
-    /** @test */
+    #[Test]
     public function storno_a_billingoban_is_ervenytelenit_es_hibanal_semmi_sem_valtozik(): void
     {
         config(['services.billingo.api_key' => 'teszt', 'services.billingo.block_id' => '1']);
@@ -410,7 +717,7 @@ class BiztonsagiJavitasokTest extends TestCase
         Http::assertSentCount(2);
     }
 
-    /** @test */
+    #[Test]
     public function billingos_szamla_nem_stornozhato_billingo_kapcsolat_nelkul(): void
     {
         $szamla = $this->szamla($this->megrendeles($this->ugyfel()));
@@ -422,7 +729,7 @@ class BiztonsagiJavitasokTest extends TestCase
 
     // ─── Törlések ─────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function szamlazott_megrendeles_es_ugyfel_torlese_semmit_sem_torol(): void
     {
         $ugyfel = $this->ugyfel();
@@ -441,7 +748,7 @@ class BiztonsagiJavitasokTest extends TestCase
         $this->assertNotNull($ugyfel->fresh()?->user);
     }
 
-    /** @test */
+    #[Test]
     public function szamla_nelkuli_ugyfel_es_felhasznalo_torolheto(): void
     {
         $ugyfel = $this->ugyfel();
@@ -462,7 +769,7 @@ class BiztonsagiJavitasokTest extends TestCase
 
     // ─── Szerződéslevél ───────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function szerzodeslevel_a_megadott_megrendeles_ugyfelehez_megy(): void
     {
         Mail::swap(new \Illuminate\Mail\MailManager($this->app));
@@ -482,6 +789,5 @@ class BiztonsagiJavitasokTest extends TestCase
         $this->assertCount(1, $level->getAttachments());
 
         $this->actingAs($this->user('Admin'))->get('/send-mail')->assertNotFound();
-        $this->get('/preview-pdf')->assertOk();
     }
 }

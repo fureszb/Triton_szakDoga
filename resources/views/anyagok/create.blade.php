@@ -33,11 +33,11 @@
             <div class="fc-row">
                 <div class="f-group">
                     <div class="f-label"><i class="fas fa-tag"></i> Anyag neve <span class="req">*</span></div>
-                    <input type="text" name="Nev" class="f-input" value="{{ old('Nev') }}" placeholder="pl. Kábel 5m" required>
+                    <input type="text" name="nev" class="f-input" value="{{ old('nev') }}" maxlength="255" placeholder="pl. Kábel 5m" required>
                 </div>
                 <div class="f-group">
                     <div class="f-label"><i class="fas fa-ruler"></i> Mértékegység <span class="req">*</span></div>
-                    <input type="text" name="Mertekegyseg" class="f-input" value="{{ old('Mertekegyseg') }}" placeholder="pl. db, m, kg" required>
+                    <input type="text" name="mertekegyseg" class="f-input" value="{{ old('mertekegyseg') }}" maxlength="20" placeholder="pl. db, m, kg" required>
                 </div>
             </div>
         </div>

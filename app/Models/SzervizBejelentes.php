@@ -78,16 +78,4 @@ class SzervizBejelentes extends Model
     {
         return $this->belongsTo(Ugyfel::class, 'ugyfel_id', 'id');
     }
-
-    // ─── Scopes ───────────────────────────────────────────────────────────────
-
-    public function scopeNyitott($query)
-    {
-        return $query->whereNotIn('statusz', ['megoldva', 'lezarva']);
-    }
-
-    public function scopeSurgos($query)
-    {
-        return $query->where('prioritas', 'surgos');
-    }
 }

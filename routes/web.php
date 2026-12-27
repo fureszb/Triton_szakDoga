@@ -11,7 +11,6 @@ use App\Http\Controllers\MailController;
 use App\Http\Controllers\MegrendelesController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\SignaturePadController;
 use App\Http\Controllers\SzamlaController;
 use App\Http\Controllers\SzereloController;
 use App\Http\Controllers\UgyfelController;
@@ -45,7 +44,7 @@ Route::get('/dashboard', function () {
         case 'Uzletkoto':
             return redirect()->route('home.index');
         default:
-            return view('dashboard');
+            abort(403);
     }
 })->middleware(['auth', 'verified'])->name('dashboard');
 
@@ -82,9 +81,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/admin/szerviz', [\App\Http\Controllers\SzervizBejelentesController::class, 'adminIndex'])->name('szerviz.admin');
         Route::patch('/admin/szerviz/{id}', [\App\Http\Controllers\SzervizBejelentesController::class, 'adminUpdate'])->name('szerviz.admin.update');
 
-        Route::get('/preview-pdf', [MailController::class, 'previewPdf']);
-        Route::get('/signaturepad', [SignaturePadController::class, 'index'])->name('signaturepad');
-
+        Route::get('/szolgaltatas-szerelok/{szolgaltatasId}', [MegrendelesController::class, 'getSzerelokBySzolgaltatas']);
         Route::post('/varos', [VarosController::class, 'store'])->name('varos.store');
 
         Route::post('/ugyfel', [UgyfelController::class, 'store'])->name('ugyfel.store');
@@ -95,7 +92,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/ugyfel', [UgyfelController::class, 'index'])->name('ugyfel.index');
         Route::get('/ugyfel/{id}', [UgyfelController::class, 'show'])->name('ugyfel.show');
 
-        Route::resource('home', HomeController::class);
+        Route::get('/home', [HomeController::class, 'index'])->name('home.index');
     });
 
     Route::middleware('can:access-admin')->group(function () {
@@ -103,7 +100,6 @@ Route::middleware('auth')->group(function () {
         Route::resource('users', UserController::class);
         Route::resource('anyagok', AnyagController::class);
         Route::resource('szerelok', SzereloController::class);
-        Route::post('/save-image2', [SzereloController::class, 'saveImage'])->name('save-image2');
 
         Route::get('/cegadatok', [CegadatController::class, 'edit'])->name('cegadatok.edit');
         Route::put('/cegadatok', [CegadatController::class, 'update'])->name('cegadatok.update');
@@ -111,8 +107,6 @@ Route::middleware('auth')->group(function () {
         Route::get('/dokumentacio', [DocsController::class, 'index'])->name('docs.index');
 
         Route::get('/esemeny-log', [\App\Http\Controllers\EsemenyLogController::class, 'index'])->name('esemeny_log.index');
-    });
-    Route::middleware('can:access-uzletkoto')->group(function () {
     });
 
     // ── Fizetés (minden bejelentkezett felhasználó) ──────────────────────────
@@ -131,10 +125,6 @@ Route::middleware('auth')->group(function () {
         }
         return response()->json(['ok' => true]);
     })->name('notifications.markRead');
-
-    // ── Számlázás (legacy – megrendelés-alapú) ───────────────────────────────
-    Route::post('/megrendeles/{megrendeles}/szamla', [SzamlaController::class, 'legacyBillingoCreate'])->name('szamla.create')->middleware('can:access-admin-or-uzletkoto');
-    Route::get('/megrendeles/{megrendeles}/szamla/letoltes', [SzamlaController::class, 'legacyDownload'])->name('szamla.download');
 
     // ── Számlák CRUD ─────────────────────────────────────────────────────────
     Route::middleware('can:access-admin-or-uzletkoto')->group(function () {
@@ -169,10 +159,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
-    Route::get('/szolgaltatas-szerelok/{szolgaltatasId}', [MegrendelesController::class, 'getSzerelokBySzolgaltatas']);
-    Route::get('/download-pdf/{ugyfelId}_{ugyfelNev}_{szolgaltatasId}_{megrendeles_id}', [MegrendelesController::class, 'downloadPdf']);
-    Route::get('/view-pdf/{ugyfelId}_{ugyfelNev}_{szolgaltatasId}_{megrendeles_id}', [MegrendelesController::class, 'viewPdf']);
+    Route::get('/megrendeles/{megrendeles}/szerzodes', [MegrendelesController::class, 'szerzodes'])->name('megrendeles.szerzodes');
 });
 
 require __DIR__.'/auth.php';
@@ -183,10 +170,10 @@ Route::post('/stripe/webhook', [PaymentController::class, 'webhook'])->name('str
 // ── HA Webhook – auth nélküli, HMAC-SHA256 védett ─────────────────────────────
 // A CSRF kizárás: app/Http/Middleware/VerifyCsrfToken.php $except tömbben
 Route::post('/webhooks/ha/{id}', [\App\Http\Controllers\HaController::class, 'webhook'])
-    ->name('ha.webhook');
+    ->whereNumber('id')->middleware('throttle:120,1,ha')->name('ha.webhook');
 Route::post('/webhooks/ha/{id}/szerviz', [\App\Http\Controllers\HaController::class, 'szervizBejelentes'])
-    ->name('ha.szerviz');
+    ->whereNumber('id')->middleware('throttle:120,1,ha')->name('ha.szerviz');
 
 // ── HA szenzor API – a custom_components/triton_laravel/sensor.py hívja ────────
 Route::get('/api/megrendeles/{id}/ha-summary', [\App\Http\Controllers\HaController::class, 'summary'])
-    ->name('ha.summary');
+    ->whereNumber('id')->middleware('throttle:120,1,ha')->name('ha.summary');

@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
@@ -125,7 +126,7 @@ class TritonNagyTesztTest extends TestCase
     //  1. LANDING OLDAL
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function landing_oldal_elerheto_bejelentkezes_nelkul(): void
     {
         $response = $this->get('/');
@@ -137,7 +138,7 @@ class TritonNagyTesztTest extends TestCase
     //  2. BEJELENTKEZÉS
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_be_tud_jelentkezni(): void
     {
         $admin = $this->makeAdmin();
@@ -151,7 +152,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertAuthenticatedAs($admin);
     }
 
-    /** @test */
+    #[Test]
     public function uzletkoto_be_tud_jelentkezni(): void
     {
         $uzletkoto = $this->makeUzletkoto();
@@ -164,7 +165,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertAuthenticatedAs($uzletkoto);
     }
 
-    /** @test */
+    #[Test]
     public function ugyfel_be_tud_jelentkezni(): void
     {
         $ugyfel = $this->makeUgyfel();
@@ -177,7 +178,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertAuthenticatedAs($ugyfel);
     }
 
-    /** @test */
+    #[Test]
     public function helytelen_jelszohoz_hiba_jelenik_meg(): void
     {
         $admin = $this->makeAdmin();
@@ -195,7 +196,7 @@ class TritonNagyTesztTest extends TestCase
     //  3. DASHBOARD ÁTIRÁNYÍTÁS SZEREPKÖRÖNKÉNT
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_dashboard_home_ra_iranyit(): void
     {
         $admin = $this->makeAdmin();
@@ -203,7 +204,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertRedirect(route('home.index'));
     }
 
-    /** @test */
+    #[Test]
     public function uzletkoto_dashboard_home_ra_iranyit(): void
     {
         $uzletkoto = $this->makeUzletkoto();
@@ -211,7 +212,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertRedirect(route('home.index'));
     }
 
-    /** @test */
+    #[Test]
     public function ugyfel_dashboard_megrendelesek_ra_iranyit(): void
     {
         $ugyfel = $this->makeUgyfel();
@@ -223,7 +224,7 @@ class TritonNagyTesztTest extends TestCase
     //  4. SZEREPKÖR-ALAPÚ HOZZÁFÉRÉS (RBAC)
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function ugyfel_nem_ferhet_hozza_megrendeles_indexhez(): void
     {
         $ugyfel = $this->makeUgyfel();
@@ -231,7 +232,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(403);
     }
 
-    /** @test */
+    #[Test]
     public function ugyfel_nem_ferhet_hozza_ugyfel_indexhez(): void
     {
         $ugyfel = $this->makeUgyfel();
@@ -239,7 +240,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(403);
     }
 
-    /** @test */
+    #[Test]
     public function ugyfel_nem_ferhet_hozza_anyagokhoz(): void
     {
         $ugyfel = $this->makeUgyfel();
@@ -247,7 +248,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(403);
     }
 
-    /** @test */
+    #[Test]
     public function uzletkoto_nem_ferhet_hozza_anyagokhoz(): void
     {
         $uzletkoto = $this->makeUzletkoto();
@@ -255,7 +256,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(403);
     }
 
-    /** @test */
+    #[Test]
     public function uzletkoto_nem_ferhet_hozza_szerelokhoz(): void
     {
         $uzletkoto = $this->makeUzletkoto();
@@ -263,7 +264,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(403);
     }
 
-    /** @test */
+    #[Test]
     public function uzletkoto_nem_ferhet_hozza_felhasznalokhoz(): void
     {
         $uzletkoto = $this->makeUzletkoto();
@@ -271,7 +272,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(403);
     }
 
-    /** @test */
+    #[Test]
     public function bejelentkezetlen_felhasznalo_megrendeles_indexre_loginra_iranyit(): void
     {
         $response = $this->get('/megrendeles');
@@ -282,7 +283,7 @@ class TritonNagyTesztTest extends TestCase
     //  5. KEZDŐLAP STATISZTIKA
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_latja_a_kezdolapot_statisztikaval(): void
     {
         $admin = $this->makeAdmin();
@@ -303,7 +304,7 @@ class TritonNagyTesztTest extends TestCase
     //  6. ÜGYFÉL CRUD
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_latja_az_ugyfelek_listat(): void
     {
         $admin = $this->makeAdmin();
@@ -311,7 +312,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function admin_le_tudja_kerni_az_ugyfel_create_urlt(): void
     {
         $admin = $this->makeAdmin();
@@ -319,7 +320,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function admin_letud_hozni_uj_ugyfelet(): void
     {
         $admin = $this->makeAdmin();
@@ -332,7 +333,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertDatabaseHas('ugyfel', ['nev' => $nev]);
     }
 
-    /** @test */
+    #[Test]
     public function admin_szerkeszteni_tudja_az_ugyfelet(): void
     {
         $admin = $this->makeAdmin();
@@ -377,7 +378,7 @@ class TritonNagyTesztTest extends TestCase
     //  7. MEGRENDELÉS CRUD – STATUSZ MEZŐ (nem Alairt_e!)
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_latja_a_megrendelesek_listat(): void
     {
         $admin = $this->makeAdmin();
@@ -385,7 +386,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function admin_le_tudja_kerni_a_megrendeles_create_urlt(): void
     {
         $admin = $this->makeAdmin();
@@ -393,7 +394,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function megrendeles_statusz_mezot_hasznal_nem_alairt_e_t(): void
     {
         $varos = $this->getOrCreateVaros();
@@ -424,7 +425,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertNotContains('Alairt_e', $columns, 'Az Alairt_e oszlopnak már NEM szabad létezni – migráció sikeres');
     }
 
-    /** @test */
+    #[Test]
     public function megrendeles_statusz_valtoztatasa_mukodik(): void
     {
         $varos = $this->getOrCreateVaros();
@@ -451,7 +452,7 @@ class TritonNagyTesztTest extends TestCase
     //  8. ANYAG CRUD (Admin)
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_latja_az_anyagok_listat(): void
     {
         $admin = $this->makeAdmin();
@@ -459,7 +460,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function admin_letrehozhat_uj_anyagot(): void
     {
         $admin = $this->makeAdmin();
@@ -472,7 +473,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertRedirect();
     }
 
-    /** @test */
+    #[Test]
     public function admin_torolhet_anyagot(): void
     {
         $admin = $this->makeAdmin();
@@ -487,7 +488,7 @@ class TritonNagyTesztTest extends TestCase
     //  9. SZERELŐ CRUD (Admin)
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_latja_a_szerelok_listat(): void
     {
         $admin = $this->makeAdmin();
@@ -495,7 +496,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function admin_letrehozhat_uj_szerelot(): void
     {
         $admin = $this->makeAdmin();
@@ -509,7 +510,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertDatabaseHas('szerelo', ['nev' => 'Teszt Szerelő']);
     }
 
-    /** @test */
+    #[Test]
     public function admin_torolhet_szerelot(): void
     {
         $admin = $this->makeAdmin();
@@ -524,7 +525,7 @@ class TritonNagyTesztTest extends TestCase
     //  10. ÜGYFÉL – SAJÁT MEGRENDELÉSEK NÉZET
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function ugyfel_latja_a_sajat_megrendeleseit(): void
     {
         $ugyfelUser = $this->makeUgyfel();
@@ -538,7 +539,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function ugyfel_nem_ferheto_hozza_admin_beallitasokhoz(): void
     {
         $ugyfel = $this->makeUgyfel();
@@ -550,7 +551,7 @@ class TritonNagyTesztTest extends TestCase
     //  11. FELHASZNÁLÓ-KEZELÉS (Admin)
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_latja_a_felhasznalok_listat(): void
     {
         $admin = $this->makeAdmin();
@@ -558,7 +559,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function uzletkoto_nem_lathatja_a_felhasznalok_listat(): void
     {
         $uzletkoto = $this->makeUzletkoto();
@@ -570,7 +571,7 @@ class TritonNagyTesztTest extends TestCase
     //  12. MEGRENDELÉS SHOW OLDAL
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_megnyithatja_a_megrendeles_reszleteket(): void
     {
         $admin = $this->makeAdmin();
@@ -594,7 +595,7 @@ class TritonNagyTesztTest extends TestCase
     //  13. CÉGADATOK (Admin)
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_eleri_a_cegadatok_oldalt(): void
     {
         $admin = $this->makeAdmin();
@@ -602,7 +603,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function uzletkoto_nem_eri_el_a_cegadatok_oldalt(): void
     {
         $uzletkoto = $this->makeUzletkoto();
@@ -614,7 +615,7 @@ class TritonNagyTesztTest extends TestCase
     //  14. SZÁMLÁK MODUL
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_latja_a_szamlak_listat(): void
     {
         $admin = $this->makeAdmin();
@@ -622,7 +623,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function uzletkoto_latja_a_szamlak_listat(): void
     {
         $uzletkoto = $this->makeUzletkoto();
@@ -630,7 +631,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function ugyfel_nem_lathatja_a_szamlak_listat(): void
     {
         $ugyfel = $this->makeUgyfel();
@@ -642,7 +643,7 @@ class TritonNagyTesztTest extends TestCase
     //  15. FIZETÉSEK MODUL
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_latja_a_fizetesek_listat(): void
     {
         $admin = $this->makeAdmin();
@@ -650,7 +651,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function ugyfel_nem_lathatja_a_fizetesek_listat(): void
     {
         $ugyfel = $this->makeUgyfel();
@@ -662,7 +663,7 @@ class TritonNagyTesztTest extends TestCase
     //  16. EMLÉKEZTETŐK MODUL
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_latja_az_emlekeztetok_listat(): void
     {
         $admin = $this->makeAdmin();
@@ -670,7 +671,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function ugyfel_nem_lathatja_az_emlekeztetok_listat(): void
     {
         $ugyfel = $this->makeUgyfel();
@@ -682,7 +683,7 @@ class TritonNagyTesztTest extends TestCase
     //  17. MEGRENDELÉS TÖRLÉS
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_torolhet_megrendelest(): void
     {
         $admin = $this->makeAdmin();
@@ -708,7 +709,7 @@ class TritonNagyTesztTest extends TestCase
     //  18. PROFIL
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function felhasznalo_lathatja_a_sajat_profiljat(): void
     {
         $admin = $this->makeAdmin();
@@ -716,7 +717,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function bejelentkezetlen_felhasznalo_profilt_nem_er_el(): void
     {
         $response = $this->get('/profile');
@@ -756,7 +757,7 @@ class TritonNagyTesztTest extends TestCase
     //  19. HOME ASSISTANT SERVICE – UNIT
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function ha_token_titkositasa_es_visszafejtese_roundtrip(): void
     {
         $service = new HomeAssistantService();
@@ -769,7 +770,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertEquals($token, $service->decryptToken($encrypted), 'Visszafejtés ugyanazt az értéket adja');
     }
 
-    /** @test */
+    #[Test]
     public function ha_token_ures_string_null_t_ad_vissza(): void
     {
         $service = new HomeAssistantService();
@@ -778,7 +779,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertNull($service->encryptToken(null));
     }
 
-    /** @test */
+    #[Test]
     public function ha_webhook_hmac_ellenorzes_ervenyes_signature(): void
     {
         $service = new HomeAssistantService();
@@ -789,7 +790,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertTrue($service->verifyWebhookSignature($body, $valid, $secret));
     }
 
-    /** @test */
+    #[Test]
     public function ha_webhook_hmac_ellenorzes_ervenytelen_signature(): void
     {
         $service = new HomeAssistantService();
@@ -804,7 +805,7 @@ class TritonNagyTesztTest extends TestCase
     //  20. HOME ASSISTANT – HTTP VÉGPONTOK
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function ha_allapot_endpoint_aktiv_kapcsolatnal_json_valaszt_ad(): void
     {
         Http::fake([
@@ -834,7 +835,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertJson(['ok' => true]);
     }
 
-    /** @test */
+    #[Test]
     public function ha_allapot_endpoint_inaktiv_kapcsolatnal_hibat_jelez(): void
     {
         $admin     = $this->makeAdmin();
@@ -855,7 +856,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertJson(['ok' => false]);
     }
 
-    /** @test */
+    #[Test]
     public function ha_kapcsolat_teszt_endpoint_elerheto(): void
     {
         Http::fake([
@@ -886,7 +887,7 @@ class TritonNagyTesztTest extends TestCase
     //  21. HOME ASSISTANT WEBHOOK
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function ha_webhook_ervenyes_hmac_elfogadva(): void
     {
         $secret      = 'test_webhook_secret_XYZ';
@@ -910,7 +911,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function ha_webhook_ervenytelen_hmac_visszautasitva(): void
     {
         $ugyfel      = $this->makeTestUgyfel();
@@ -930,7 +931,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(403);
     }
 
-    /** @test */
+    #[Test]
     public function ha_summary_csak_ervenyes_alairassal_erheto_el(): void
     {
         $ugyfel      = $this->makeTestUgyfel();
@@ -956,7 +957,7 @@ class TritonNagyTesztTest extends TestCase
         $this->getJson('/api/megrendeles/999999999/ha-summary')->assertStatus(403);
     }
 
-    /** @test */
+    #[Test]
     public function ha_szervizbejelentes_csak_alairva_rogzul(): void
     {
         $ugyfel      = $this->makeTestUgyfel();
@@ -988,7 +989,7 @@ class TritonNagyTesztTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function ha_titkok_nem_kerulnek_az_esemenynaploba(): void
     {
         $ugyfel      = $this->makeTestUgyfel();
@@ -1009,7 +1010,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertStringNotContainsString('uj_titok_2', $naplo);
     }
 
-    /** @test */
+    #[Test]
     public function ha_webhook_offline_allapot_esemeny_logba_kerul(): void
     {
         $secret      = 'offline_test_secret';
@@ -1040,7 +1041,7 @@ class TritonNagyTesztTest extends TestCase
     //  22. SZERVIZBEJELENTŐ – ÜGYFÉL OLDAL
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function ugyfel_eleri_a_szerviz_index_oldalt(): void
     {
         ['user' => $user] = $this->makeLinkedUgyfelUser();
@@ -1049,7 +1050,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function ugyfel_eleri_az_uj_szerviz_urlap_oldalt(): void
     {
         ['user' => $user] = $this->makeLinkedUgyfelUser();
@@ -1058,7 +1059,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function ugyfel_bejelenthet_szerviz_problmat_sajat_megrendeleshoz(): void
     {
         ['user' => $user, 'ugyfel' => $ugyfel] = $this->makeLinkedUgyfelUser();
@@ -1087,7 +1088,7 @@ class TritonNagyTesztTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function ugyfel_nem_tud_mas_ugyfele_megrendeleshez_bejelentest_kuldeni(): void
     {
         ['user' => $user] = $this->makeLinkedUgyfelUser();
@@ -1112,7 +1113,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(403);
     }
 
-    /** @test */
+    #[Test]
     public function szerviz_surgos_prioritas_bejelentese_mukodik(): void
     {
         ['user' => $user, 'ugyfel' => $ugyfel] = $this->makeLinkedUgyfelUser();
@@ -1143,7 +1144,7 @@ class TritonNagyTesztTest extends TestCase
     //  23. SZERVIZBEJELENTŐ – ADMIN OLDAL
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_latja_a_szerviz_admin_indexet(): void
     {
         $admin    = $this->makeAdmin();
@@ -1151,7 +1152,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function uzletkoto_latja_a_szerviz_admin_indexet(): void
     {
         $uzletkoto = $this->makeUzletkoto();
@@ -1159,7 +1160,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function ugyfel_nem_erheti_el_a_szerviz_admin_indexet(): void
     {
         $ugyfel   = $this->makeUgyfel();
@@ -1167,7 +1168,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(403);
     }
 
-    /** @test */
+    #[Test]
     public function admin_frissitheti_a_szerviz_statuszt(): void
     {
         $admin  = $this->makeAdmin();
@@ -1202,7 +1203,7 @@ class TritonNagyTesztTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function szerviz_lezaraskor_lezarva_at_datum_beallitodik(): void
     {
         $admin  = $this->makeAdmin();
@@ -1239,7 +1240,7 @@ class TritonNagyTesztTest extends TestCase
     //  24. PDF ÖSSZESÍTŐ
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function admin_le_tudja_generalni_a_pdf_osszesitot(): void
     {
         $admin  = $this->makeAdmin();
@@ -1261,7 +1262,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertStringContainsString('pdf', strtolower($response->headers->get('Content-Type', '')));
     }
 
-    /** @test */
+    #[Test]
     public function uzletkoto_is_le_tudja_generalni_a_pdf_osszesitot(): void
     {
         $uzletkoto = $this->makeUzletkoto();
@@ -1281,7 +1282,7 @@ class TritonNagyTesztTest extends TestCase
         $response->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function pdf_generalas_esemeny_logba_kerul(): void
     {
         $admin  = $this->makeAdmin();
@@ -1308,7 +1309,7 @@ class TritonNagyTesztTest extends TestCase
     //  25. ESEMÉNY AUDIT LOG
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function esemeny_log_bejegyzes_letrejon_log_hivasson(): void
     {
         EsemenyLogService::log('rendszer', 'teszt_esemeny', 'Teszt audit bejegyzés');
@@ -1320,7 +1321,7 @@ class TritonNagyTesztTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function esemeny_log_megrendeles_id_vel_kotott_bejegyzes(): void
     {
         $ugyfel = $this->makeTestUgyfel();
@@ -1340,7 +1341,7 @@ class TritonNagyTesztTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function esemeny_log_modul_shortcut_metodusok_mukodnek(): void
     {
         $ugyfel = $this->makeTestUgyfel();
@@ -1360,7 +1361,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertGreaterThanOrEqual(3, EsemenyLog::where('megrendeles_id', $megrendeles->id)->count());
     }
 
-    /** @test */
+    #[Test]
     public function esemeny_log_immutable_nem_frissitheto(): void
     {
         EsemenyLogService::log('rendszer', 'immutable_teszt', 'Eredeti leírás');
@@ -1381,7 +1382,7 @@ class TritonNagyTesztTest extends TestCase
     //  26. DASHBOARD – ÚJ KPI-K ÉS BEVÉTEL TREND
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function dashboard_uj_kpi_valtozok_jelen_vannak_a_nezeten(): void
     {
         $admin    = $this->makeAdmin();
@@ -1396,7 +1397,7 @@ class TritonNagyTesztTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function dashboard_havi_bevetal_pontosan_12_honapot_tartalmaz(): void
     {
         $admin    = $this->makeAdmin();
@@ -1408,7 +1409,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertCount(12, $haviBevetel, 'Pontosan 12 hónap kell a trend charthoz');
     }
 
-    /** @test */
+    #[Test]
     public function dashboard_osszes_bevetal_szam_tipus(): void
     {
         $admin    = $this->makeAdmin();
@@ -1419,7 +1420,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertGreaterThanOrEqual(0, $osszesBevetal);
     }
 
-    /** @test */
+    #[Test]
     public function dashboard_fizetesre_var_szam_nem_negativ(): void
     {
         $admin    = $this->makeAdmin();
@@ -1433,14 +1434,14 @@ class TritonNagyTesztTest extends TestCase
     //  27. FIZETÉSI EMLÉKEZTETŐ ARTISAN PARANCS
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function emlekeztetok_kuldes_dry_run_sikeresen_lefut(): void
     {
         $exitCode = Artisan::call('fizetesi:emlekeztetok', ['--dry-run' => true]);
         $this->assertEquals(0, $exitCode, 'A dry-run parancsnak 0-val kell kilépnie');
     }
 
-    /** @test */
+    #[Test]
     public function emlekeztetok_kuldes_dry_run_nem_ir_adatbazisba(): void
     {
         $elotteSzam = \DB::table('fizetes_emlekeztetok')->count();
@@ -1455,7 +1456,7 @@ class TritonNagyTesztTest extends TestCase
     //  28. HA KONFIGURÁCIÓ MENTÉSE MEGRENDELÉSEN KERESZTÜL
     // ─────────────────────────────────────────────────────────────────────
 
-    /** @test */
+    #[Test]
     public function megrendeles_szerkeszto_ha_mezo_mentese_titkosit(): void
     {
         $admin  = $this->makeAdmin();
@@ -1492,7 +1493,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertEquals('uj_token_erteke_1234', Crypt::decryptString($fresh->ha_token));
     }
 
-    /** @test */
+    #[Test]
     public function ha_webhook_titok_mentheto_a_szerkesztoben(): void
     {
         $admin  = $this->makeAdmin();
@@ -1522,7 +1523,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertStringNotContainsString($titok, EsemenyLog::where('megrendeles_id', $megrendeles->id)->get()->toJson());
     }
 
-    /** @test */
+    #[Test]
     public function megrendeles_munka_nelkul_szerkesztheto_es_munka_potolhato(): void
     {
         $admin  = $this->makeAdmin();
@@ -1567,7 +1568,7 @@ class TritonNagyTesztTest extends TestCase
         $this->assertSame('Frissítve', $munkak()->first()->leiras);
     }
 
-    /** @test */
+    #[Test]
     public function megrendeles_ha_token_ures_maradasakor_nem_torlodik(): void
     {
         $admin  = $this->makeAdmin();

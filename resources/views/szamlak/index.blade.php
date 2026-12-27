@@ -276,7 +276,7 @@
         @foreach ($szamlak as $sz)
         @php
             $hatarido = $sz->fizetesi_hatarido;
-            $napok    = $hatarido ? $ma->diffInDays($hatarido, false) : null;
+            $napok    = $hatarido ? $sz->hatarido_napok : null;
 
             if ($sz->statusz === 'fizetve') {
                 $badgeClass = 'fizetve';   $badgeIcon = 'fa-check-circle';    $badgeLabel = 'Fizetve';    $dueCls = 'sz-due-ok';
@@ -378,7 +378,7 @@
                     <a href="{{ route('szamlak.show', $sz->szamla_id) }}" class="btn-view" style="font-size:11px;padding:4px 9px;" title="Megtekintés">
                         <i class="fas fa-eye"></i>
                     </a>
-                    @if(!in_array($sz->statusz, ['fizetve','stornozva']))
+                    @if($sz->szerkesztheto())
                         <a href="{{ route('szamlak.edit', $sz->szamla_id) }}" class="btn-edit" style="font-size:11px;padding:4px 9px;" title="Szerkesztés">
                             <i class="fas fa-edit"></i>
                         </a>

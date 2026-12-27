@@ -223,7 +223,7 @@
         @foreach ($szamlak as $szamla)
         @php
             $hatarido = $szamla->fizetesi_hatarido;
-            $napok    = $hatarido ? $ma->diffInDays($hatarido, false) : null;
+            $napok    = $hatarido ? $szamla->hatarido_napok : null;
             $sikerFiz    = $szamla->fizetesek->where('statusz', 'fizetve')->first();
             $fuggoAtutal = $szamla->fizetesek->where('statusz', 'fuggoben')->where('fizetes_mod', 'banki_atutalas')->first();
 

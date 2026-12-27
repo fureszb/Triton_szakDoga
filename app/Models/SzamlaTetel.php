@@ -78,21 +78,4 @@ class SzamlaTetel extends Model
             'brutto_osszeg' => $brutto,
         ]);
     }
-
-    // ─── Scopes ───────────────────────────────────────────────────────────────
-
-    public function scopeAnyag($query)
-    {
-        return $query->where('tetel_tipus', 'anyag');
-    }
-
-    public function scopeMunkaora($query)
-    {
-        return $query->where('tetel_tipus', 'munkaora');
-    }
-
-    public function scopeEgyeb($query)
-    {
-        return $query->where('tetel_tipus', 'egyeb');
-    }
 }

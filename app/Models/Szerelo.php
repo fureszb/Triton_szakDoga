@@ -14,20 +14,14 @@ class Szerelo extends Model
 
     use HasFactory;
 
-    public function ugyfel()
+    /** A szerelő aláírásának helye a (nem nyilvános) storage/app alatt */
+    public static function alairasUtvonal(int $id): string
     {
-        return $this->hasMany(Ugyfel::class, 'id');
+        return "alairasok/szerelok/{$id}.png";
     }
 
     public function szolgaltatasok()
     {
         return $this->belongsToMany(Szolgaltatas::class, 'szerelo_szolgaltatas', 'szerelo_id', 'szolgaltatas_id');
-    }
-
-    public static function getLatestIfRecent()
-    {
-        $halfMinuteAgo = now()->subSeconds(30);
-
-        return self::where('created_at', '>', $halfMinuteAgo)->latest()->first();
     }
 }

@@ -66,40 +66,4 @@ class Fizetes extends Model
     }
 
     // ─── Accessors ────────────────────────────────────────────────────────────
-
-    public function getSikeresAttribute(): bool
-    {
-        return $this->statusz === self::STATUSZ_FIZETVE;
-    }
-
-    public function getStripeAllapotAttribute(): ?string
-    {
-        if ($this->fizetes_mod !== 'stripe') {
-            return null;
-        }
-
-        return $this->statusz;
-    }
-
-    // ─── Scopes ───────────────────────────────────────────────────────────────
-
-    public function scopeFuggoben($query)
-    {
-        return $query->where('statusz', self::STATUSZ_FUGGOBEN);
-    }
-
-    public function scopeFizetve($query)
-    {
-        return $query->where('statusz', self::STATUSZ_FIZETVE);
-    }
-
-    public function scopeStripe($query)
-    {
-        return $query->where('fizetes_mod', 'stripe');
-    }
-
-    public function scopeBanki($query)
-    {
-        return $query->where('fizetes_mod', 'banki_atutalas');
-    }
 }

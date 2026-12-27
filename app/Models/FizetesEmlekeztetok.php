@@ -62,26 +62,4 @@ class FizetesEmlekeztetok extends Model
     {
         return $this->belongsTo(Ugyfel::class, 'ugyfel_id', 'id');
     }
-
-    // ─── Scopes ───────────────────────────────────────────────────────────────
-
-    public function scopeSikeres($query)
-    {
-        return $query->where('statusz', 'sikeres');
-    }
-
-    public function scopeHaromNapos($query)
-    {
-        return $query->where('tipus', 'harom_napos');
-    }
-
-    public function scopeEgyNapos($query)
-    {
-        return $query->where('tipus', 'egy_napos');
-    }
-
-    public function scopeLejart($query)
-    {
-        return $query->where('tipus', 'lejart');
-    }
 }

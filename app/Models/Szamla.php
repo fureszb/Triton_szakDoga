@@ -121,14 +121,6 @@ class Szamla extends Model
         return $this->hasMany(Fizetes::class, 'szamla_id', 'szamla_id');
     }
 
-    /** Legutóbbi sikeres fizetés */
-    public function sikeresFlzetes()
-    {
-        return $this->hasOne(Fizetes::class, 'szamla_id', 'szamla_id')
-            ->where('statusz', 'fizetve')
-            ->latest('fizetes_idopontja');
-    }
-
     /** Audit log bejegyzések */
     public function auditLog()
     {
@@ -169,45 +161,23 @@ class Szamla extends Model
 
     // ─── Accessors ────────────────────────────────────────────────────────────
 
-    /** Hány nap van a határidőig (negatív = lejárt) */
-    public function getHatarIdoNapokAttribute(): int
+    /** Hány nap van a határidőig (negatív = lejárt); $szamla->hatarido_napok */
+    public function getHataridoNapokAttribute(): int
     {
-        return (int) now()->startOfDay()->diffInDays($this->fizetesi_hatarido, false);
+        return (int) round(today()->diffInDays($this->fizetesi_hatarido, false));
     }
 
-    /** Fizetve van-e? */
-    public function getFizetve(): bool
+    /** Fizetésre váró számla vagy díjbekérő-e */
+    public function nyitott(): bool
     {
-        return $this->statusz === self::STATUSZ_FIZETVE;
+        return $this->szamla_tipus !== self::TIPUS_STORNO
+            && ! in_array($this->statusz, [self::STATUSZ_FIZETVE, self::STATUSZ_STORNOZVA], true);
     }
 
-    /** Késedelmes-e? */
-    public function getKesedelmes(): bool
+    /** Kiállított (Billingo vagy saját PDF) számla már nem írható át, mert eltérne a kiadott példánytól */
+    public function szerkesztheto(): bool
     {
-        return $this->statusz === self::STATUSZ_KESEDELMES ||
-               ($this->statusz === self::STATUSZ_FUGGOBEN && $this->hatarido_napok < 0);
-    }
-
-    // ─── Scopes ───────────────────────────────────────────────────────────────
-
-    public function scopeFuggoben($query)
-    {
-        return $query->where('statusz', self::STATUSZ_FUGGOBEN);
-    }
-
-    public function scopeFizetve($query)
-    {
-        return $query->where('statusz', self::STATUSZ_FIZETVE);
-    }
-
-    public function scopeKesedelmes($query)
-    {
-        return $query->where('statusz', self::STATUSZ_KESEDELMES);
-    }
-
-    public function scopeValodiSzamla($query)
-    {
-        return $query->where('szamla_tipus', self::TIPUS_SZAMLA);
+        return $this->nyitott() && ! $this->billingo_id && ! $this->sajat_pdf_path;
     }
 
     // ─── Összeg újraszámítás (tételek alapján) ────────────────────────────────

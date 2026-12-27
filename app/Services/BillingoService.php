@@ -2,120 +2,91 @@
 
 namespace App\Services;
 
-use App\Models\Megrendeles;
+use App\Models\FizetesAuditLog;
 use App\Models\Szamla;
+use App\Models\Ugyfel;
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
+/** Billingo API v3 – https://app.swaggerhub.com/apis/Billingo/Billingo */
 class BillingoService
 {
-    protected string $apiKey;
+    private string $apiKey;
 
-    protected int|string $blockId;
-
-    protected string $baseUrl = 'https://api.billingo.hu/v3';
+    private string $blockId;
 
     public function __construct()
     {
-        $this->apiKey = config('services.billingo.api_key', '');
-        $this->blockId = config('services.billingo.block_id', '');
+        $this->apiKey = (string) config('services.billingo.api_key');
+        $this->blockId = (string) config('services.billingo.block_id');
     }
 
-    /** Ellenőrzi, hogy a Billingo be van-e konfigurálva */
     public function isConfigured(): bool
     {
-        return ! empty($this->apiKey)
-            && ! str_starts_with($this->apiKey, 'REPLACE_');
+        return $this->apiKey !== ''
+            && ! str_starts_with($this->apiKey, 'REPLACE_')
+            && ctype_digit($this->blockId);
     }
 
     /**
-     * Számla kiállítása Billingóban egy Szamla modell alapján.
+     * Számla kiállítása Billingóban. Egy számla csak egyszer állítható ki: a zárolás a
+     * párhuzamos kéréseket, a billingo_id a későbbieket állítja meg.
      *
      * @throws \RuntimeException
      */
-    public function createInvoiceFromSzamla(Szamla $szamla): array
+    public function kiallit(Szamla $szamla): void
     {
-        $szamla->load(['megrendeles.ugyfel', 'megrendeles.varos', 'tetelek']);
-        $megrendeles = $szamla->megrendeles;
-        $ugyfel = $megrendeles?->ugyfel;
-        $varos = $megrendeles?->varos;
+        $zar = $this->zar($szamla);
+        if (! $zar->get()) {
+            throw new \RuntimeException('A számla kiállítása már folyamatban van.');
+        }
 
-        $fizetesiMod = match ($szamla->fizetesi_mod) {
-            'stripe' => 'online_bankcard',
-            default => 'transfer',
-        };
-
-        // Tételek összeállítása: ha vannak részletes tételek, azok; egyébként egyetlen összesítő sor
-        $items = [];
-        if ($szamla->tetelek->isNotEmpty()) {
-            foreach ($szamla->tetelek as $tetel) {
-                $items[] = [
-                    'name' => $tetel->nev,
-                    'unit_price' => (float) $tetel->egyseg_netto_ar,
-                    'unit_price_type' => 'net',
-                    'quantity' => (float) $tetel->mennyiseg,
-                    'unit' => $tetel->mertekegyseg,
-                    'vat' => $tetel->afa_kulcs.'%',
-                ];
+        try {
+            $szamla->refresh();
+            if ($szamla->billingo_id) {
+                return;
             }
-        } else {
-            $items[] = [
-                'name' => 'Megrendelés #'.str_pad($megrendeles->id, 5, '0', STR_PAD_LEFT)
-                                     .' – '.$megrendeles->megrendeles_nev,
-                'unit_price' => (float) $szamla->brutto_osszeg,
-                'unit_price_type' => 'gross',
-                'quantity' => 1,
-                'unit' => 'db',
-                'vat' => '27%',
-            ];
-        }
+            if ($szamla->szamla_tipus !== Szamla::TIPUS_SZAMLA || $szamla->statusz === Szamla::STATUSZ_STORNOZVA) {
+                throw new \RuntimeException('Csak érvényes végleges számla állítható ki.');
+            }
 
-        $payload = [
-            'vendor_id' => (int) $this->blockId,
-            'partner' => [
-                'name' => $ugyfel?->szamlazasi_nev ?? $megrendeles->megrendeles_nev,
-                'address' => [
-                    'country_code' => 'HU',
-                    'post_code' => (string) ($varos?->Irny_szam ?? ''),
-                    'city' => $varos?->nev ?? '',
-                    'address' => $ugyfel?->szamlazasi_cim ?? $megrendeles->utca_hazszam ?? '',
-                ],
-                'taxcode' => $ugyfel?->adoszam ?? null,
-                'emails' => $ugyfel?->email ? [$ugyfel->email] : [],
-            ],
-            'block_id' => (int) $this->blockId,
-            'type' => 'invoice',
-            'fulfillment_date' => ($szamla->teljesites_datum ?? now())->format('Y-m-d'),
-            'due_date' => ($szamla->fizetesi_hatarido ?? now())->format('Y-m-d'),
-            'payment_method' => $fizetesiMod,
-            'language' => 'hu',
-            'currency' => 'HUF',
-            'items' => $items,
-        ];
+            $szamla->load(['megrendeles', 'ugyfel.varos', 'tetelek']);
+            $valasz = $this->ellenoriz($this->kliens()->post('/documents', $this->szamlaAdatok($szamla)), 'számlakiállítás');
 
-        $response = Http::withHeaders([
-            'X-API-KEY' => $this->apiKey,
-            'Content-Type' => 'application/json',
-            'Accept' => 'application/json',
-        ])->post("{$this->baseUrl}/documents", $payload);
-
-        if (! $response->successful()) {
-            Log::error('Billingo hiba (szamla alapú)', [
-                'status' => $response->status(),
-                'body' => $response->body(),
-                'payload' => $payload,
+            // Azonnal mentjük: ha később bármi hibázik, akkor se állíthassuk ki még egyszer
+            $szamla->update([
+                'billingo_id' => $valasz->json('id'),
+                'billingo_szam' => $valasz->json('invoice_number'),
             ]);
-            throw new \RuntimeException('Billingo számla kiállítás sikertelen: '.$response->body());
+            FizetesAuditLog::naplo(
+                $szamla->szamla_id,
+                'billingo_szinkron',
+                ['uj' => ['billingo_szam' => $szamla->billingo_szam]],
+                megrendelesId: $szamla->megrendeles_id
+            );
+
+            if (abs((float) $valasz->json('gross_total') - (float) $szamla->brutto_osszeg) >= 1) {
+                Log::error('A Billingo-számla végösszege eltér a helyi számláétól.', [
+                    'szamla_id' => $szamla->szamla_id,
+                    'billingo' => $valasz->json('gross_total'),
+                    'helyi' => $szamla->brutto_osszeg,
+                ]);
+            }
+
+            $szamla->update(['billingo_pdf_url' => $this->nyilvanosLink($szamla->billingo_id)]);
+        } finally {
+            $zar->release();
         }
+    }
 
-        $data = $response->json();
-        $pdfUrl = $this->getInvoicePdfUrl($data['id'] ?? null);
-
-        return [
-            'id' => $data['id'] ?? null,
-            'invoice_number' => $data['invoice_number'] ?? null,
-            'pdf_url' => $pdfUrl,
-        ];
+    /** Kiállítás és stornózás ugyanazon a számlán nem futhat egyszerre. */
+    public function zar(Szamla $szamla): Lock
+    {
+        return Cache::lock('billingo-szamla-'.$szamla->szamla_id, 180);
     }
 
     /**
@@ -125,52 +96,122 @@ class BillingoService
      *
      * @throws \RuntimeException
      */
-    public function cancelInvoice(int $invoiceId): array
+    public function cancelInvoice(int $billingoId): array
     {
-        $response = Http::withHeaders([
-            'X-API-KEY' => $this->apiKey,
-            'Accept' => 'application/json',
-        ])->post("{$this->baseUrl}/documents/{$invoiceId}/cancel", ['cancellation_reason' => 'Stornó']);
+        $valasz = $this->ellenoriz(
+            $this->kliens()->post("/documents/{$billingoId}/cancel", ['cancellation_reason' => 'Stornó']),
+            'stornózás'
+        );
 
-        if (! $response->successful()) {
-            Log::error('Billingo stornó hiba', ['billingo_id' => $invoiceId, 'status' => $response->status(), 'body' => $response->body()]);
-            throw new \RuntimeException('HTTP '.$response->status());
-        }
-
-        return ['id' => $response->json('id'), 'invoice_number' => $response->json('invoice_number')];
+        return ['id' => $valasz->json('id'), 'invoice_number' => $valasz->json('invoice_number')];
     }
 
-    /** Billingo számla PDF URL lekérése */
-    public function getInvoicePdfUrl(?int $invoiceId): ?string
+    /** A számla nyilvános letöltési linkje, vagy null, ha most nem érhető el. */
+    public function nyilvanosLink(int $billingoId): ?string
     {
-        if (! $invoiceId) {
+        try {
+            $valasz = $this->kliens()->get("/documents/{$billingoId}/public-url");
+        } catch (\Throwable $e) {
+            Log::warning('Billingo letöltési link hiba: '.$e->getMessage());
+
             return null;
         }
 
-        $response = Http::withHeaders([
-            'X-API-KEY' => $this->apiKey,
-            'Accept' => 'application/json',
-        ])->get("{$this->baseUrl}/documents/{$invoiceId}/download");
+        $url = $valasz->successful() ? $valasz->json('public_url') : null;
 
-        if ($response->successful()) {
-            return $response->json('url') ?? $response->json('data.url');
-        }
-
-        return null;
+        return is_string($url) && str_starts_with($url, 'https://') ? $url : null;
     }
 
-    /** Teszt: Billingo API kapcsolat ellenőrzése */
-    public function testConnection(): bool
+    private function szamlaAdatok(Szamla $szamla): array
     {
-        try {
-            $response = Http::withHeaders([
-                'X-API-KEY' => $this->apiKey,
-                'Accept' => 'application/json',
-            ])->get("{$this->baseUrl}/utils/time");
-
-            return $response->successful();
-        } catch (\Throwable $e) {
-            return false;
+        if ($szamla->tetelek->isEmpty()) {
+            throw new \RuntimeException('A számlának nincs tétele.');
         }
+
+        return [
+            'partner_id' => $this->partnerId($szamla->ugyfel),
+            'block_id' => (int) $this->blockId,
+            'type' => 'invoice',
+            'fulfillment_date' => $szamla->teljesites_datum->format('Y-m-d'),
+            'due_date' => $szamla->fizetesi_hatarido->format('Y-m-d'),
+            'payment_method' => match ($szamla->fizetesi_mod) {
+                'stripe' => 'online_bankcard',
+                'keszpenz' => 'cash',
+                default => 'wire_transfer',
+            },
+            'language' => 'hu',
+            'currency' => 'HUF',
+            'paid' => $szamla->statusz === Szamla::STATUSZ_FIZETVE,
+            'items' => $szamla->tetelek->map(fn ($tetel) => [
+                'name' => $tetel->nev,
+                'unit_price' => (float) $tetel->egyseg_netto_ar,
+                'unit_price_type' => 'net',
+                'quantity' => (float) $tetel->mennyiseg,
+                'unit' => $tetel->mertekegyseg,
+                'vat' => $tetel->afa_kulcs.'%',
+            ])->values()->all(),
+        ];
+    }
+
+    /** Az ügyfél Billingo-partnere; adatváltozáskor az Ugyfel modell törli az azonosítót, és új partner készül. */
+    private function partnerId(?Ugyfel $ugyfel): int
+    {
+        if (! $ugyfel) {
+            throw new \RuntimeException('A számlához nem tartozik ügyfél.');
+        }
+
+        if ($ugyfel->billingo_partner_id) {
+            return $ugyfel->billingo_partner_id;
+        }
+
+        $valasz = $this->ellenoriz($this->kliens()->post('/partners', array_filter([
+            'name' => $ugyfel->szamlazasi_nev,
+            'address' => [
+                'country_code' => 'HU',
+                'post_code' => (string) $ugyfel->varos?->Irny_szam,
+                'city' => (string) $ugyfel->varos?->nev,
+                'address' => $ugyfel->szamlazasi_cim,
+            ],
+            'emails' => [$ugyfel->email],
+            ...$this->adoAdatok($ugyfel->adoszam),
+            'phone' => $ugyfel->telefonszam,
+        ])), 'partner létrehozása');
+
+        $ugyfel->update(['billingo_partner_id' => $valasz->json('id')]);
+
+        return $ugyfel->billingo_partner_id;
+    }
+
+    private function adoAdatok(?string $adoszam): array
+    {
+        // A 10 jegyű szám magánszemély adóazonosító jele, az nem kerülhet a számlára adószámként
+        if (! $adoszam || preg_match('/^\d{10}$/', $adoszam)) {
+            return ['tax_type' => 'NO_TAX_NUMBER'];
+        }
+
+        return [
+            'taxcode' => $adoszam,
+            'tax_type' => preg_match('/^(?!HU)[A-Z]{2}/', $adoszam) ? 'FOREIGN' : 'HAS_TAX_NUMBER',
+        ];
+    }
+
+    private function kliens(): PendingRequest
+    {
+        return Http::baseUrl('https://api.billingo.hu/v3')
+            ->withHeaders(['X-API-KEY' => $this->apiKey])
+            ->acceptJson()
+            ->connectTimeout(5)
+            ->timeout(30);
+    }
+
+    /** @throws \RuntimeException */
+    private function ellenoriz(Response $valasz, string $muvelet): Response
+    {
+        if ($valasz->successful() && $valasz->json('id')) {
+            return $valasz;
+        }
+
+        $uzenet = $valasz->json('error.message') ?? $valasz->json('message');
+        throw new \RuntimeException("Billingo {$muvelet} sikertelen (HTTP {$valasz->status()})".(is_string($uzenet) ? ': '.$uzenet : ''));
     }
 }

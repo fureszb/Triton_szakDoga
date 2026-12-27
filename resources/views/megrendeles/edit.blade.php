@@ -285,14 +285,6 @@
                        class="f-input"
                        value="{{ old('utca_hazszam', $megrendeles->utca_hazszam) }}">
             </div>
-            <div class="f-group">
-                <div class="f-label"><i class="fas fa-file-pdf"></i> PDF elérési út</div>
-                <input type="text" name="pdf_eleresi_ut" id="pdf_eleresi_ut"
-                       class="f-input"
-                       value="{{ old('pdf_eleresi_ut', $megrendeles->pdf_eleresi_ut) }}"
-                       placeholder="pl. storage/app/public/doc.pdf">
-                <div class="f-hint">Opcionális — ha létezik már feltöltött PDF.</div>
-            </div>
         </div>
     </div>
 

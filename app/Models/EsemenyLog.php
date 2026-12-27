@@ -41,23 +41,11 @@ class EsemenyLog extends Model
 
     public function user()
     {
-        return $this->belongsTo(User::class, 'user_id', 'User_ID');
+        return $this->belongsTo(User::class, 'user_id');
     }
 
     public function megrendeles()
     {
-        return $this->belongsTo(Megrendeles::class, 'megrendeles_id', 'Megrendeles_ID');
-    }
-
-    // ─── Scopes ───────────────────────────────────────────────────────────────
-
-    public function scopeModul($query, string $modul)
-    {
-        return $query->where('modul', $modul);
-    }
-
-    public function scopeMegrendeleshez($query, int $megrendelesId)
-    {
-        return $query->where('megrendeles_id', $megrendelesId);
+        return $this->belongsTo(Megrendeles::class, 'megrendeles_id');
     }
 }

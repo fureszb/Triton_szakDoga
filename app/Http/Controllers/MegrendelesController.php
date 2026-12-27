@@ -10,17 +10,19 @@ use App\Models\Szerelo;
 use App\Models\Szolgaltatas;
 use App\Models\Ugyfel;
 use App\Models\Varos;
+use App\Support\Alairas;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
-use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class MegrendelesController extends Controller
 {
     public function index()
     {
-        $sort_by = request()->query('sort_by', 'id');
-        $sort_dir = request()->query('sort_dir', 'asc');
+        // Csak ismert oszlop és irány juthat a lekérdezésbe
+        $sort_by = in_array(request()->query('sort_by'), ['megrendeles_nev', 'statusz', 'created_at'], true) ? request()->query('sort_by') : 'id';
+        $sort_dir = request()->query('sort_dir') === 'desc' ? 'desc' : 'asc';
         $keyword = request()->input('search');
 
         $query = Megrendeles::with(['ugyfel', 'varos', 'tobbSzamla', 'tobbDijbekero'])->orderBy($sort_by, $sort_dir);
@@ -95,7 +97,7 @@ class MegrendelesController extends Controller
         }
 
         $megrendeles->torlesKapcsolatokkal();
-        Storage::delete(Megrendeles::alairasUtvonal($megrendeles->id));
+        Storage::delete([Megrendeles::alairasUtvonal($megrendeles->id), Megrendeles::szerzodesUtvonal($megrendeles->id)]);
 
         return redirect()->route('megrendeles.index')->with('success', 'Megrendelés sikeresen törölve');
     }
@@ -103,23 +105,21 @@ class MegrendelesController extends Controller
     public function store(Request $request, MailController $level)
     {
         $request->validate([
-            'megrendeles_nev' => 'required',
+            'megrendeles_nev' => 'required|string|max:255',
             'varos_id' => 'required|exists:varos,id',
-            'utca_hazszam' => 'required',
+            'utca_hazszam' => 'required|string|max:255',
             'ugyfel_id' => 'required|exists:ugyfel,id',
             'szolgaltatas_id' => 'required|exists:szolgaltatas,id',
             'szerelo_id' => 'required|exists:szerelo,id',
-            'leiras' => 'nullable',
+            'leiras' => 'nullable|string|max:5000',
             'munkakezdes_idopontja' => 'required|date',
             'munkabefejezes_idopontja' => 'required|date|after:munkakezdes_idopontja',
             'anyag_id' => 'nullable|array',
             'anyag_id.*' => 'nullable|exists:anyag,id',
             'mennyiseg' => 'nullable|array',
-            'alairas' => ['bail', 'nullable', 'string', 'max:3000000', function ($mezo, $ertek, $hiba) {
-                if ($this->alairasKep($ertek) === null) {
-                    $hiba('Az aláírás képe érvénytelen.');
-                }
-            }],
+            'statusz' => 'nullable|in:Folyamatban,Számlára vár,Fizetésre vár,Befejezve',
+            'mennyiseg.*' => 'nullable|numeric|min:0|max:999999',
+            'alairas' => Alairas::szabaly(),
         ], [
             'megrendeles_nev.required' => 'A megrendelés nevének megadása kötelező.',
             'varos_id.required' => 'A város kiválasztása kötelező.',
@@ -138,42 +138,32 @@ class MegrendelesController extends Controller
             'munkabefejezes_idopontja.after' => 'A munka befejezés időpontja nem lehet korábbi, mint a munkakezdés.',
         ]);
 
-        $megrendeles = new Megrendeles([
-            'megrendeles_nev' => $request->input('megrendeles_nev'),
-            'ugyfel_id' => $request->ugyfel_id,
-            'utca_hazszam' => $request->input('utca_hazszam'),
-            'varos_id' => $request->input('varos_id'),
-            'statusz' => $request->input('statusz', 'Folyamatban'),
-        ]);
-        $megrendeles->save();
+        $megrendeles = DB::transaction(function () use ($request) {
+            $megrendeles = Megrendeles::create([
+                'megrendeles_nev' => $request->input('megrendeles_nev'),
+                'ugyfel_id' => $request->ugyfel_id,
+                'utca_hazszam' => $request->input('utca_hazszam'),
+                'varos_id' => $request->input('varos_id'),
+                'statusz' => $request->input('statusz') ?: 'Folyamatban',
+            ]);
+
+            $munka = new Munka([
+                'megrendeles_id' => $megrendeles->id,
+                'szerelo_id' => $request->szerelo_id,
+                'szolgaltatas_id' => $request->szolgaltatas_id,
+                'leiras' => $request->leiras,
+                'munkakezdes_idopontja' => $request->munkakezdes_idopontja,
+                'munkabefejezes_idopontja' => $request->munkabefejezes_idopontja,
+            ]);
+            $munka->save();
+
+            $this->anyagokMentese($munka, $request);
+
+            return $megrendeles;
+        });
 
         if ($request->filled('alairas')) {
-            Storage::put(Megrendeles::alairasUtvonal($megrendeles->id), $this->alairasKep($request->input('alairas')));
-        }
-
-        $munka = new Munka([
-            'megrendeles_id' => $megrendeles->id,
-            'szerelo_id' => $request->szerelo_id,
-            'szolgaltatas_id' => $request->szolgaltatas_id,
-            'leiras' => $request->leiras,
-            'munkakezdes_idopontja' => $request->munkakezdes_idopontja,
-            'munkabefejezes_idopontja' => $request->munkabefejezes_idopontja,
-        ]);
-        $munka->save();
-
-        $anyagok = $request->input('anyag_id');
-        $mennyisegek = $request->input('mennyiseg');
-
-        if (is_array($anyagok) && is_array($mennyisegek)) {
-            foreach ($anyagok as $index => $anyagId) {
-                if (!empty($anyagId) && isset($mennyisegek[$index]) && $mennyisegek[$index] > 0) {
-                    FelhasznaltAnyag::create([
-                        'munka_id' => $munka->id,
-                        'anyag_id' => $anyagId,
-                        'mennyiseg' => $mennyisegek[$index],
-                    ]);
-                }
-            }
+            Storage::put(Megrendeles::alairasUtvonal($megrendeles->id), Alairas::kep($request->input('alairas')));
         }
 
         return $level->ujMegrendelesLevele($megrendeles);
@@ -188,19 +178,19 @@ class MegrendelesController extends Controller
         $munkaKotelezo = Rule::requiredIf((bool) $vanMunkaAdat);
 
         $request->validate([
-            'megrendeles_nev' => 'required',
+            'megrendeles_nev' => 'required|string|max:255',
             'munka_id' => 'nullable',
-            'utca_hazszam' => 'required',
+            'utca_hazszam' => 'required|string|max:255',
             'varos_id' => 'required|exists:varos,id',
             'ugyfel_id' => 'required|exists:ugyfel,id',
             'szolgaltatas_id' => [$munkaKotelezo, 'nullable', 'exists:szolgaltatas,id'],
             'szerelo_id' => 'nullable|exists:szerelo,id',
-            'leiras' => 'nullable',
+            'leiras' => 'nullable|string|max:5000',
             'munkakezdes_idopontja' => [$munkaKotelezo, 'nullable', 'date'],
             'munkabefejezes_idopontja' => [$munkaKotelezo, 'nullable', 'date', 'after_or_equal:munkakezdes_idopontja'],
             'statusz' => 'required|in:Folyamatban,Számlára vár,Fizetésre vár,Befejezve',
-            'pdf_eleresi_ut' => 'nullable',
-            'ha_url'         => 'nullable|url|max:500',
+            'mennyiseg.*' => 'nullable|numeric|min:0|max:999999',
+            'ha_url'         => 'nullable|url:http,https|max:500',
             'ha_token'       => 'nullable|string|max:500',
             'ha_webhook_secret' => ['nullable', 'string', 'min:32', 'max:128', 'regex:/^[A-Za-z0-9_-]+$/'],
             'ha_aktiv'       => 'nullable|boolean',
@@ -225,7 +215,7 @@ class MegrendelesController extends Controller
         $megrendeles = Megrendeles::findOrFail($id);
 
         $alapAdatok = $request->only([
-            'megrendeles_nev', 'ugyfel_id', 'varos_id', 'utca_hazszam', 'statusz', 'pdf_eleresi_ut',
+            'megrendeles_nev', 'ugyfel_id', 'varos_id', 'utca_hazszam', 'statusz',
         ]);
 
         // HA token csak akkor frissül, ha a felhasználó új értéket adott meg
@@ -243,9 +233,13 @@ class MegrendelesController extends Controller
             \App\Services\EsemenyLogService::ha('ha_webhook_secret_mentve', 'HA webhook-titok frissítve', $megrendeles->id);
         }
 
-        $megrendeles->update($alapAdatok);
+        DB::transaction(function () use ($request, $megrendeles, $alapAdatok, $vanMunkaAdat) {
+            $megrendeles->update($alapAdatok);
 
-        if ($vanMunkaAdat) {
+            if (! $vanMunkaAdat) {
+                return;
+            }
+
             $munka = $request->filled('munka_id')
                 ? Munka::where('megrendeles_id', $megrendeles->id)->findOrFail($request->input('munka_id'))
                 : Munka::firstOrNew(['megrendeles_id' => $megrendeles->id]);
@@ -254,35 +248,25 @@ class MegrendelesController extends Controller
             ]))->save();
 
             FelhasznaltAnyag::where('munka_id', $munka->id)->delete();
-
-            $anyagok = $request->input('anyag_id', []);
-            $mennyisegek = $request->input('mennyiseg', []);
-            foreach ($anyagok as $index => $anyagId) {
-                if (! empty($anyagId) && isset($mennyisegek[$index])) {
-                    FelhasznaltAnyag::create([
-                        'munka_id' => $munka->id,
-                        'anyag_id' => $anyagId,
-                        'mennyiseg' => $mennyisegek[$index],
-                    ]);
-                }
-            }
-        }
+            $this->anyagokMentese($munka, $request);
+        });
 
         return redirect()->route('megrendeles.index')->with('success', 'Megrendelés sikeresen frissítve.');
     }
 
-    /** Az aláírópad PNG data URL-jéből a kép bájtjai, vagy null, ha nem valódi PNG. */
-    private function alairasKep(string $dataUrl): ?string
+    private function anyagokMentese(Munka $munka, Request $request): void
     {
-        $elotag = 'data:image/png;base64,';
-        if (! str_starts_with($dataUrl, $elotag)) {
-            return null;
+        $mennyisegek = (array) $request->input('mennyiseg', []);
+
+        foreach ((array) $request->input('anyag_id', []) as $index => $anyagId) {
+            if (! empty($anyagId) && ($mennyisegek[$index] ?? 0) > 0) {
+                FelhasznaltAnyag::create([
+                    'munka_id' => $munka->id,
+                    'anyag_id' => $anyagId,
+                    'mennyiseg' => $mennyisegek[$index],
+                ]);
+            }
         }
-
-        $kep = base64_decode(substr($dataUrl, strlen($elotag)), true);
-        $info = $kep ? @getimagesizefromstring($kep) : false;
-
-        return $info && $info[2] === IMAGETYPE_PNG ? $kep : null;
     }
 
     public function getSzerelokBySzolgaltatas($szolgaltatasId)
@@ -294,41 +278,20 @@ class MegrendelesController extends Controller
         return response()->json($szerelok);
     }
 
-    public function downloadPdf(Request $request, $ugyfelId, $ugyfelNev, $szolgaltatasId, $megrendelesId)
-    {
-        $pdfFilePath = $this->szerzodesPdf($request, $ugyfelId, $ugyfelNev, $szolgaltatasId, $megrendelesId);
-
-        return $pdfFilePath
-            ? response()->download($pdfFilePath)
-            : response()->json(['error' => 'A dokumentum nem található.'], 404);
-    }
-
-    public function viewPdf(Request $request, $ugyfelId, $ugyfelNev, $szolgaltatasId, $megrendelesId)
-    {
-        $pdfFilePath = $this->szerzodesPdf($request, $ugyfelId, $ugyfelNev, $szolgaltatasId, $megrendelesId);
-
-        return $pdfFilePath
-            ? response()->file($pdfFilePath, ['Content-Type' => 'application/pdf'])
-            : response()->json(['error' => 'A dokumentum nem található.'], 404);
-    }
-
-    /** A szerződés fájlja, ha létezik és a felhasználó láthatja; ügyfél csak a sajátját. */
-    private function szerzodesPdf(Request $request, $ugyfelId, $ugyfelNev, $szolgaltatasId, $megrendelesId): ?string
+    /** Szerződés megnyitása (vagy ?letoltes=1 esetén letöltése); ügyfél csak a sajátját láthatja. */
+    public function szerzodes(Request $request, Megrendeles $megrendeles)
     {
         $user = $request->user();
+        $sajat = $user->ugyfel && $user->ugyfel->id === $megrendeles->ugyfel_id;
+        abort_unless($sajat || in_array($user->role, ['Admin', 'Uzletkoto'], true), 404);
 
-        $letezik = Megrendeles::whereKey($megrendelesId)
-            ->whereHas('ugyfel', function ($query) use ($user, $ugyfelId, $ugyfelNev) {
-                $query->where('id', $ugyfelId)->where('nev', $ugyfelNev);
-                if (! in_array($user->role, ['Admin', 'Uzletkoto'], true)) {
-                    $query->where('user_id', $user->id);
-                }
-            })
-            ->whereHas('munkak', fn ($query) => $query->where('szolgaltatas_id', $szolgaltatasId))
-            ->exists();
+        $utvonal = Megrendeles::szerzodesUtvonal($megrendeles->id);
+        abort_unless(Storage::exists($utvonal), 404);
 
-        $utvonal = storage_path('app/public/'.$ugyfelId.'_'.$ugyfelNev.'_'.$szolgaltatasId.'_'.$megrendelesId.'.pdf');
+        $fajlnev = 'szerzodes-'.str_pad($megrendeles->id, 5, '0', STR_PAD_LEFT).'.pdf';
 
-        return $letezik && File::exists($utvonal) ? $utvonal : null;
+        return $request->boolean('letoltes')
+            ? Storage::download($utvonal, $fajlnev)
+            : Storage::response($utvonal, $fajlnev);
     }
 }

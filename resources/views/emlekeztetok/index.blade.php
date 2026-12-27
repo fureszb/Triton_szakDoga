@@ -220,7 +220,7 @@
         @foreach($szamlak as $sz)
         @php
             $hatarido   = $sz->fizetesi_hatarido;
-            $napok      = $hatarido ? (int) now()->diffInDays($hatarido, false) : null;
+            $napok      = $hatarido ? $sz->hatarido_napok : null;
             $ugyfelNev  = $sz->ugyfel?->nev ?? $sz->megrendeles?->ugyfel?->nev ?? '—';
             $ugyfelEmail= $sz->ugyfel?->email ?? $sz->megrendeles?->ugyfel?->email ?? null;
             $szamlaNum  = $sz->billingo_szam ?? 'TRITON-' . str_pad($sz->szamla_id, 6, '0', STR_PAD_LEFT);

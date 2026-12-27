@@ -4,19 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Cegadat;
 use App\Models\Megrendeles;
+use App\Models\Szerelo;
+use App\Support\Alairas;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Mail;
-use PDF;
+use Illuminate\Support\Facades\Mail;
 
 class MailController extends Controller
 {
-    /** A legutóbbi megrendelés szerződésének előnézete a böngészőben */
-    public function previewPdf()
-    {
-        return view('mail', $this->szerzodesAdatok(Megrendeles::latest()->firstOrFail(), 'Szerződéskötés'));
-    }
-
     /** Új megrendelés mentése után: szerződés készítése és elküldése pontosan ahhoz a megrendeléshez */
     public function ujMegrendelesLevele(Megrendeles $megrendeles)
     {
@@ -79,7 +75,7 @@ class MailController extends Controller
         $szerelo = $megrendeles->munkak->first()?->szerelo;
 
         return [
-            'imgPathSzerelo' => ($szerelo?->id ?? '').'_'.($szerelo?->nev ?? '').'.png',
+            'szereloAlairas' => Alairas::dataUrl($szerelo ? Szerelo::alairasUtvonal($szerelo->id) : null),
             'email' => $megrendeles->ugyfel?->email,
             'title' => $title,
             'megrendeles' => $megrendeles,
@@ -90,26 +86,20 @@ class MailController extends Controller
     /** Elkészíti és eltárolja a szerződést, majd visszaadja a PDF tartalmát */
     private function szerzodesPdf(Megrendeles $megrendeles, array $data): string
     {
-        $utvonal = storage_path('app/public/'.($megrendeles->ugyfel->id ?? 0)
-            .'_'.($megrendeles->ugyfel->nev ?? 'ismeretlen')
-            .'_'.($megrendeles->munkak->first()?->szolgaltatas_id ?? 0)
-            .'_'.$megrendeles->id.'.pdf');
+        $utvonal = Megrendeles::szerzodesUtvonal($megrendeles->id);
 
         // Külön tárolt aláírás nélkül (régi megrendelés) a meglévő, aláírt PDF-et küldjük,
         // mert újragenerálva elveszne róla az aláírás
-        if (Storage::exists(Megrendeles::alairasUtvonal($megrendeles->id)) || ! is_file($utvonal)) {
-            PDF::loadView('mail', $data)->setOptions([
+        if (Storage::exists(Megrendeles::alairasUtvonal($megrendeles->id)) || ! Storage::exists($utvonal)) {
+            Storage::put($utvonal, Pdf::loadView('mail', $data)->setOptions([
                 'defaultFont' => 'DejaVu Sans',
-                'isRemoteEnabled' => true,
+                'isRemoteEnabled' => false,
                 'isHtml5ParserEnabled' => true,
                 'chroot' => public_path(),
-            ])->save($utvonal);
+            ])->output());
         }
 
-        $megrendeles->pdf_eleresi_ut = $utvonal;
-        $megrendeles->save();
-
-        return file_get_contents($utvonal);
+        return Storage::get($utvonal);
     }
 
     private function kuldes(Megrendeles $megrendeles, array $data, string $pdf): void

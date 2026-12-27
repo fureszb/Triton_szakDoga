@@ -249,7 +249,7 @@ function addTetel(data = {}) {
     row.innerHTML = `
         <div>
             <input type="text" name="tetelek[${i}][nev]" class="sc-input" placeholder="Tétel neve *"
-                   value="${defaults.nev}" required oninput="szamolOssz()">
+                   required oninput="szamolOssz()">
         </div>
         <div>
             <select name="tetelek[${i}][tetel_tipus]" class="sc-select">
@@ -260,15 +260,15 @@ function addTetel(data = {}) {
         </div>
         <div>
             <input type="number" name="tetelek[${i}][mennyiseg]" class="sc-input" step="0.001" min="0.001"
-                   value="${defaults.mennyiseg}" required oninput="szamolOssz()" style="text-align:right;">
+                   required oninput="szamolOssz()" style="text-align:right;">
         </div>
         <div>
             <input type="text" name="tetelek[${i}][mertekegyseg]" class="sc-input" placeholder="db"
-                   value="${defaults.mertekegyseg}" required>
+                   required>
         </div>
         <div>
             <input type="number" name="tetelek[${i}][egyseg_netto_ar]" class="sc-input" step="1" min="0"
-                   value="${defaults.egyseg_netto_ar}" required oninput="szamolOssz()" style="text-align:right;"
+                   required oninput="szamolOssz()" style="text-align:right;"
                    placeholder="0">
         </div>
         <div>
@@ -284,6 +284,12 @@ function addTetel(data = {}) {
             </button>
         </div>
     `;
+
+    // Szövegként adjuk hozzá, hogy a név ne futhasson HTML-ként
+    row.querySelector('[name$="[nev]"]').value = defaults.nev;
+    row.querySelector('[name$="[mertekegyseg]"]').value = defaults.mertekegyseg;
+    row.querySelector('[name$="[mennyiseg]"]').value = defaults.mennyiseg;
+    row.querySelector('[name$="[egyseg_netto_ar]"]').value = defaults.egyseg_netto_ar;
 
     document.getElementById('tetelek-container').appendChild(row);
     szamolOssz();
@@ -316,26 +322,17 @@ document.getElementById('addTetelBtn').addEventListener('click', () => addTetel(
 // Old tételek visszatöltése (validation hiba esetén)
 @if(old('tetelek'))
     @foreach(old('tetelek') as $i => $t)
-        addTetel({
-            tetel_tipus: "{{ $t['tetel_tipus'] ?? 'egyeb' }}",
-            nev: "{{ addslashes($t['nev'] ?? '') }}",
-            mennyiseg: {{ $t['mennyiseg'] ?? 1 }},
-            mertekegyseg: "{{ $t['mertekegyseg'] ?? 'db' }}",
-            egyseg_netto_ar: {{ $t['egyseg_netto_ar'] ?? 0 }},
-            afa_kulcs: {{ $t['afa_kulcs'] ?? 27 }},
-        });
+        addTetel({{ Js::from($t) }});
     @endforeach
 @elseif($megrendeles && $megrendeles->felhasznaltAnyagok->count() > 0)
     // Felhasznált anyagok automatikus betöltése
     @foreach($megrendeles->felhasznaltAnyagok as $fa)
-        addTetel({
-            tetel_tipus: 'anyag',
-            nev: "{{ addslashes($fa->anyag->nev ?? '') }}",
-            mennyiseg: {{ $fa->mennyiseg ?? 1 }},
-            mertekegyseg: "{{ addslashes($fa->anyag->mertekegyseg ?? 'db') }}",
-            egyseg_netto_ar: 0,
-            afa_kulcs: 27,
-        });
+        addTetel({{ Js::from([
+            'tetel_tipus' => 'anyag',
+            'nev' => $fa->anyag->nev ?? '',
+            'mennyiseg' => $fa->mennyiseg ?? 1,
+            'mertekegyseg' => $fa->anyag->mertekegyseg ?? 'db',
+        ]) }});
     @endforeach
 @else
     // Alapértelmezett 1 üres tétel

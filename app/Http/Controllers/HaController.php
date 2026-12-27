@@ -70,28 +70,37 @@ class HaController extends Controller
      */
     public function webhook(\Illuminate\Http\Request $request, int $id)
     {
-        $megrendeles = \App\Models\Megrendeles::findOrFail($id);
+        $megrendeles = Megrendeles::find($id);
 
-        // ── HMAC-SHA256 ellenőrzés ────────────────────────────────────────────
-        if (! $megrendeles->ha_webhook_secret) {
-            \Illuminate\Support\Facades\Log::warning("HA webhook #{$id}: nincs webhook_secret beállítva.");
-            return response()->json(['hiba' => 'Webhook nincs konfigurálva.'], 403);
+        // Azonos válasz minden hibára, hogy az azonosítók ne legyenek kitalálhatók
+        if (! $megrendeles?->ha_webhook_secret) {
+            return response()->json(['hiba' => 'Érvénytelen signature.'], 403);
         }
 
-        $signature = $request->header('X-HA-Signature-256', '');
-        $rawBody   = $request->getContent();
-
-        if (! HomeAssistantService::verifyWebhookSignature($rawBody, $signature, $megrendeles->ha_webhook_secret)) {
+        if (! HomeAssistantService::verifyWebhookSignature(
+            $request->getContent(),
+            $request->header('X-HA-Signature-256', ''),
+            $megrendeles->ha_webhook_secret
+        )) {
             EsemenyLogService::webhook(
                 'webhook_signature_hiba',
                 'Érvénytelen HMAC signature – lehetséges jogosulatlan hívás',
                 $megrendeles->id,
                 ['ip' => $request->ip()]
             );
+
             return response()->json(['hiba' => 'Érvénytelen signature.'], 403);
         }
 
-        $payload = $request->json()->all();
+        // Csak a szükséges, ellenőrzött mezőket dolgozzuk fel és naplózzuk
+        $payload = Validator::make($request->json()->all(), [
+            'state' => 'nullable|string|max:255',
+            'entity_id' => 'nullable|string|max:255',
+        ]);
+        if ($payload->fails()) {
+            return response()->json(['hiba' => $payload->errors()->first()], 422);
+        }
+        $payload = $payload->validated();
 
         EsemenyLogService::webhook(
             'webhook_fogadva',
@@ -104,7 +113,7 @@ class HaController extends Controller
         $state    = $payload['state'] ?? null;
         $entityId = $payload['entity_id'] ?? 'ismeretlen';
 
-        if (in_array($state, ['unavailable', 'unknown'])) {
+        if (in_array($state, ['unavailable', 'unknown'], true)) {
             // Admin(ok) értesítése
             $adminok = \App\Models\User::where('role', 'Admin')->get();
             foreach ($adminok as $admin) {

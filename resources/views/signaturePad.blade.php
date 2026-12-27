@@ -1,8 +1,6 @@
-<meta name="csrf-token" content="{{ csrf_token() }}">
-
 <div style="width:100%; margin: 8px 0 4px;">
     <label style="font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;display:block;margin-bottom:10px;">
-        Ügyfél aláírása
+        {{ $cimke ?? 'Ügyfél aláírása' }}
     </label>
 
     <div id="signature-pad" class="signature-pad">

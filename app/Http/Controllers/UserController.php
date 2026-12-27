@@ -6,6 +6,7 @@ use App\Models\Szamla;
 use App\Models\Ugyfel;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -18,6 +19,7 @@ class UserController extends Controller
         'email.required' => 'Az email megadása kötelező.',
         'email.unique' => 'Ezzel az email címmel már létezik felhasználó.',
         'role.required' => 'A szerepkör kiválasztása kötelező.',
+        'ugyfel_id.exists' => 'A kiválasztott ügyfél nem létezik, vagy már másik felhasználóhoz tartozik.',
         'role.in' => 'A kiválasztott szerepkör nem létezik.',
         'password.required' => 'A jelszó megadása kötelező.',
         'password.min' => 'A jelszó legalább :min karakter legyen.',
@@ -71,19 +73,21 @@ class UserController extends Controller
             'email' => ['required', 'email', 'max:255', 'unique:users'],
             'role' => ['required', Rule::in(User::SZEREPKOROK)],
             'password' => ['required', Password::defaults()],
-            'ugyfel_id' => ['nullable', 'exists:ugyfel,id'],
+            'ugyfel_id' => ['nullable', Rule::exists('ugyfel', 'id')->whereNull('user_id')],
         ], self::UZENETEK);
 
-        $user = User::create([
-            'nev' => $adatok['nev'],
-            'email' => $adatok['email'],
-            'role' => $adatok['role'],
-            'password' => Hash::make($adatok['password']),
-        ]);
+        DB::transaction(function () use ($adatok, $ugyfel) {
+            $user = User::create([
+                'nev' => $adatok['nev'],
+                'email' => $adatok['email'],
+                'role' => $adatok['role'],
+                'password' => Hash::make($adatok['password']),
+            ]);
 
-        $ugyfel?->update(['user_id' => $user->id]);
+            $ugyfel?->update(['user_id' => $user->id]);
+        });
 
-        return redirect()->route('users.index');
+        return redirect()->route('users.index')->with('success', 'Felhasználó sikeresen létrehozva.');
     }
 
     public function update(Request $request, $id)
@@ -94,30 +98,37 @@ class UserController extends Controller
             'nev' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
             'role' => ['required', Rule::in(User::SZEREPKOROK)],
-            'ugyfel_id' => ['nullable', 'exists:ugyfel,id'],
+            'ugyfel_id' => ['nullable', Rule::exists('ugyfel', 'id')
+                ->where(fn ($q) => $q->where(fn ($q) => $q->whereNull('user_id')->orWhere('user_id', $user->id)))],
         ], self::UZENETEK);
 
-        $user->nev = $validatedData['nev'];
-        $user->email = $validatedData['email'];
-        $user->role = $validatedData['role'];
-        $user->save();
-
-        if ($user->ugyfel) {
-            $user->ugyfel->update(['user_id' => null]);
+        // Így mindig marad legalább egy admin
+        if ($user->is($request->user()) && $validatedData['role'] !== $user->role) {
+            return back()->withInput()->withErrors(['role' => 'A saját szerepkörödet nem módosíthatod.']);
         }
 
-        if (! empty($validatedData['ugyfel_id'])) {
-            $ugyfel = Ugyfel::findOrFail($validatedData['ugyfel_id']);
-            $ugyfel->user_id = $user->id;
-            $ugyfel->save();
-        }
+        DB::transaction(function () use ($user, $validatedData) {
+            $user->update(Arr::only($validatedData, ['nev', 'email', 'role']));
 
-        return redirect()->route('users.index');
+            $ujUgyfelId = $validatedData['ugyfel_id'] ?? null;
+            Ugyfel::where('user_id', $user->id)->whereKeyNot($ujUgyfelId ?? 0)->get()
+                ->each->update(['user_id' => null]);
+
+            if ($ujUgyfelId) {
+                Ugyfel::findOrFail($ujUgyfelId)->update(['user_id' => $user->id]);
+            }
+        });
+
+        return redirect()->route('users.index')->with('success', 'Felhasználó sikeresen frissítve.');
     }
 
     public function destroy($id)
     {
         $user = User::findOrFail($id);
+
+        if ($user->is(auth()->user())) {
+            return redirect()->route('users.index')->with('error', 'A saját fiókodat nem törölheted.');
+        }
 
         if ($user->ugyfel && ($user->ugyfel->megrendelesek()->exists()
             || Szamla::withTrashed()->where('ugyfel_id', $user->ugyfel->id)->exists())) {

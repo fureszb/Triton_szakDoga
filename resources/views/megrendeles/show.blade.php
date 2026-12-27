@@ -208,12 +208,9 @@
 @if ($megrendeles)
 
 @php
-    $ugyfelId  = $megrendeles->ugyfel->id ?? 0;
-    $ugyfelNev = rawurlencode($megrendeles->ugyfel->nev ?? '');
-    $szoId     = $munkak->first()?->szolgaltatas?->id ?? 0;
-    $mId       = $megrendeles->id;
-    $viewUrl   = url('/view-pdf/'     . $ugyfelId . '_' . $ugyfelNev . '_' . $szoId . '_' . $mId);
-    $dlUrl     = url('/download-pdf/' . $ugyfelId . '_' . $ugyfelNev . '_' . $szoId . '_' . $mId);
+    $mId     = $megrendeles->id;
+    $viewUrl = route('megrendeles.szerzodes', $megrendeles);
+    $dlUrl   = route('megrendeles.szerzodes', [$megrendeles, 'letoltes' => 1]);
 @endphp
 
 {{-- Fejléc --}}
@@ -310,14 +307,6 @@
                 <div class="info-row-label"><i class="fas fa-road"></i> Utca, hsz.</div>
                 <div class="info-row-val">{{ $megrendeles->utca_hazszam }}</div>
             </div>
-            @if($megrendeles->pdf_eleresi_ut)
-            <div class="info-row">
-                <div class="info-row-label"><i class="fas fa-file-pdf"></i> PDF útvonal</div>
-                <div class="info-row-val" style="font-size:12px;color:#94a3b8;word-break:break-all;">
-                    {{ $megrendeles->pdf_eleresi_ut }}
-                </div>
-            </div>
-            @endif
         </div>
     </div>
 
@@ -393,9 +382,9 @@
     @php
         $sikerFiz = $szamla?->fizetesek->where('statusz','fizetve')->first();
         $lejart   = $szamla && $szamla->fizetesi_hatarido && $szamla->statusz !== 'fizetve'
-                    && now()->gt($szamla->fizetesi_hatarido);
+                    && $szamla->hatarido_napok < 0;
         $kozel    = $szamla && $szamla->fizetesi_hatarido && $szamla->statusz !== 'fizetve' && !$lejart
-                    && now()->diffInDays($szamla->fizetesi_hatarido) <= 3;
+                    && $szamla->hatarido_napok <= 3;
         $fizetve  = $szamla?->statusz === 'fizetve';
     @endphp
     <div class="show-card show-card-full">
@@ -475,7 +464,7 @@
                         @if($lejart)
                             <span style="font-size:11px;color:#dc2626;margin-left:6px;">(lejárt)</span>
                         @else
-                            <span style="font-size:11px;color:#94a3b8;margin-left:6px;">({{ now()->diffInDays($szamla->fizetesi_hatarido) }} nap múlva)</span>
+                            <span style="font-size:11px;color:#94a3b8;margin-left:6px;">({{ $szamla->hatarido_napok === 0 ? 'ma' : $szamla->hatarido_napok.' nap múlva' }})</span>
                         @endif
                     @endif
                 </div>

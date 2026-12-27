@@ -25,7 +25,7 @@
         .header-inner { padding: 14px 24px; }
         .header-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
         .header-logo { width: 58px; vertical-align: middle; }
-        .header-brand { width: 56%; vertical-align: middle; padding-left: 10px; overflow: hidden; }
+        .header-brand { width: 50%; vertical-align: middle; padding-left: 10px; overflow: hidden; }
         .brand-name  { font-size: 15px; font-weight: bold; color: #c9a97a; letter-spacing: 2px; }
         .brand-sub   { font-size: 7px; color: #94a3b8; letter-spacing: 2px; margin-top: 1px; }
         .brand-info  { font-size: 7.5px; color: #64748b; line-height: 1.7; margin-top: 4px; word-break: break-word; }
@@ -353,14 +353,8 @@
                 {{-- Vállalkozó --}}
                 <td>
                     <div class="sign-lbl">Vállalkozó aláírása ({{ $cegadat->nev }})</div>
-                    @php
-                        $szPath = public_path('alaIrasokSzerelok/' . $imgPathSzerelo);
-                        $szB64  = file_exists($szPath)
-                            ? 'data:image/png;base64,' . base64_encode(file_get_contents($szPath))
-                            : null;
-                    @endphp
                     <div class="sign-box">
-                        @if($szB64)<img src="{{ $szB64 }}" alt="Vállalkozó aláírása">@endif
+                        @if($szereloAlairas)<img src="{{ $szereloAlairas }}" alt="Vállalkozó aláírása">@endif
                     </div>
                     <div class="sign-name">{{ $megrendeles->munkak->first()?->szerelo?->nev ?? 'Technikus' }}</div>
                     <div class="sign-date">{{ now()->format('Y. m. d.') }}, {{ ($megrendeles->varos->nev ?? 'Budapest') }}</div>
@@ -369,10 +363,7 @@
                 <td>
                     <div class="sign-lbl">Megrendelő aláírása</div>
                     @php
-                        $ugPath = \App\Models\Megrendeles::alairasUtvonal($megrendeles->id);
-                        $ugB64  = \Illuminate\Support\Facades\Storage::exists($ugPath)
-                            ? 'data:image/png;base64,' . base64_encode(\Illuminate\Support\Facades\Storage::get($ugPath))
-                            : null;
+                        $ugB64 = \App\Support\Alairas::dataUrl(\App\Models\Megrendeles::alairasUtvonal($megrendeles->id));
                     @endphp
                     <div class="sign-box">
                         @if($ugB64)<img src="{{ $ugB64 }}" alt="Megrendelő aláírása">@endif

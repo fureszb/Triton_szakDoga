@@ -43,10 +43,6 @@
         </div>
         <div class="fc-body">
             <div class="f-group">
-                <div class="f-label"><i class="fas fa-hashtag"></i> Ügyfél ID <span class="req">*</span></div>
-                <input type="text" name="ugyfel_id" class="f-input" value="{{ old('ugyfel_id', $ugyfel->id) }}">
-            </div>
-            <div class="f-group">
                 <div class="f-label"><i class="fas fa-user"></i> Teljes név <span class="req">*</span></div>
                 <input type="text" name="nev" class="f-input" value="{{ old('nev', $ugyfel->nev) }}">
             </div>

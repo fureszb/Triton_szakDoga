@@ -1,4 +1,3 @@
-<meta name="csrf-token" content="{{ csrf_token() }}">
 @extends('ujLayout')
 
 @section('content')
@@ -34,11 +33,11 @@
             <div class="fc-row">
                 <div class="f-group">
                     <div class="f-label"><i class="fas fa-user"></i> Teljes név <span class="req">*</span></div>
-                    <input type="text" name="Nev" class="f-input" value="{{ old('Nev') }}" placeholder="Kovács János" required>
+                    <input type="text" name="nev" class="f-input" value="{{ old('nev') }}" maxlength="255" placeholder="Kovács János" required>
                 </div>
                 <div class="f-group">
                     <div class="f-label"><i class="fas fa-phone"></i> Telefonszám <span class="req">*</span></div>
-                    <input type="text" name="Telefonszam" class="f-input" value="{{ old('Telefonszam') }}" placeholder="+36301234567" required>
+                    <input type="text" name="telefonszam" class="f-input" value="{{ old('telefonszam') }}" maxlength="30" placeholder="+36301234567" required>
                 </div>
             </div>
         </div>
@@ -50,13 +49,14 @@
             <div class="fc-htitle">Aláírás</div>
         </div>
         <div class="fc-body">
-            @include('signaturePad')
+            @include('signaturePad', ['cimke' => 'Szerelő aláírása'])
+            <input type="hidden" name="alairas" id="alairas">
         </div>
     </div>
 </div>
 
 <div class="fc-submit">
-    <button id="saveSignatureButton" data-action="save-png2" type="submit" class="btn-save" style="margin-top:0;">
+    <button id="saveSignatureButton" data-action="save-png" type="submit" class="btn-save" style="margin-top:0;">
         <i class="fas fa-save"></i> Mentés
     </button>
     <a href="{{ route('szerelok.index') }}" class="btn-back">

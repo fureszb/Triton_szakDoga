@@ -19,7 +19,7 @@
 
   @php
     $hatarido  = $szamla->fizetesi_hatarido;
-    $napokHatra = $hatarido ? (int) now()->diffInDays($hatarido, false) : null;
+    $napokHatra = $hatarido ? $szamla->hatarido_napok : null;
     $tipus = $szamla->szamla_tipus === 'dijbekero' ? 'Díjbekérő' : 'Számla';
     $szamlaNum = $szamla->billingo_szam ?? 'TRITON-' . str_pad($szamla->szamla_id, 6, '0', STR_PAD_LEFT);
   @endphp

@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class LogikaiJavitasokTest extends TestCase
@@ -68,7 +69,7 @@ class LogikaiJavitasokTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function regisztralt_felhasznalo_megadja_az_adatait_es_hasznalhatja_az_oldalakat(): void
     {
         $user = $this->user('Ugyfel');
@@ -92,7 +93,7 @@ class LogikaiJavitasokTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function regisztralt_felhasznalo_nem_veheti_at_mas_ugyfel_adatait(): void
     {
         $user = $this->user('Ugyfel');
@@ -106,7 +107,7 @@ class LogikaiJavitasokTest extends TestCase
         $this->assertNull($meglevo->fresh()->user_id);
     }
 
-    /** @test */
+    #[Test]
     public function ugyfel_urlap_elfogadja_a_szabalyos_adoszamot_es_cegnevet(): void
     {
         $this->actingAs($this->user('Admin'));
@@ -128,7 +129,7 @@ class LogikaiJavitasokTest extends TestCase
         $this->put($url, ['ugyfel_id' => $egyik->id] + $adatok('jo1@triton.test', '12345678-1-41'))->assertSessionHasErrors('email');
     }
 
-    /** @test */
+    #[Test]
     public function emlekezteto_a_szamla_hataridejet_es_osszeget_irja(): void
     {
         $megrendeles = $this->megrendeles();
@@ -152,7 +153,7 @@ class LogikaiJavitasokTest extends TestCase
         $this->assertNotEmpty((new ManualisEmlekeztetoMail($lejart, ''))->render());
     }
 
-    /** @test */
+    #[Test]
     public function fizetettseg_nem_szamolja_a_stornozott_bizonylatot(): void
     {
         $megrendeles = $this->megrendeles();
@@ -175,7 +176,7 @@ class LogikaiJavitasokTest extends TestCase
         $this->assertTrue($fizetve());
     }
 
-    /** @test */
+    #[Test]
     public function felhasznalo_urlap_mezoi_egyeznek_a_feldolgozassal(): void
     {
         $this->actingAs($this->user('Admin'));
@@ -204,7 +205,7 @@ class LogikaiJavitasokTest extends TestCase
         $this->assertSame($ugyfel->email, $ugyfel->fresh()->user->email);
     }
 
-    /** @test */
+    #[Test]
     public function anyag_mentes_utan_az_anyagokhoz_ter_vissza(): void
     {
         $this->actingAs($this->user('Admin'))
@@ -212,7 +213,7 @@ class LogikaiJavitasokTest extends TestCase
             ->assertRedirect(route('anyagok.index'));
     }
 
-    /** @test */
+    #[Test]
     public function ugyfel_felvetele_csrf_vedett(): void
     {
         $kivetel = new \ReflectionMethod(VerifyCsrfToken::class, 'inExceptArray');
@@ -222,7 +223,7 @@ class LogikaiJavitasokTest extends TestCase
         $this->assertTrue($kivett('/stripe/webhook'));
     }
 
-    /** @test */
+    #[Test]
     public function nezetek_kis_nagybetu_helyesen_hivatkoznak(): void
     {
         $nevek = collect(File::allFiles(resource_path('views')))

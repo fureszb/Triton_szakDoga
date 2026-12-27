@@ -485,7 +485,7 @@ $(function () {
             .then(data => {
                 szereloSelect.innerHTML = '<option value="">— Válassz szerelőt —</option>';
                 data.forEach(s => {
-                    szereloSelect.innerHTML += `<option value="${s.id}">${s.nev}</option>`;
+                    szereloSelect.add(new Option(s.nev, s.id));
                 });
             })
             .catch(() => {

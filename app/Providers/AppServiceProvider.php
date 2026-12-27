@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Observers\ModelAuditObserver;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -11,6 +12,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Password::defaults(fn () => Password::min(10));
+
         $modelek = [
             \App\Models\Ugyfel::class,
             \App\Models\Megrendeles::class,

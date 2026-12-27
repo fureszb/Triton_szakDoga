@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Megrendeles;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -59,10 +60,7 @@ class HomeAssistantService
     public static function testConnection(string $url, string $plainToken): array
     {
         try {
-            $response = Http::timeout(self::TIMEOUT)
-                ->withToken($plainToken)
-                ->withOptions(['verify' => config('services.ha.ssl_verify', true)])
-                ->get(rtrim($url, '/') . '/api/');
+            $response = self::lekeres($url, '/api/', $plainToken);
 
             if ($response->successful()) {
                 $data = $response->json();
@@ -104,17 +102,14 @@ class HomeAssistantService
         }
 
         try {
-            $response = Http::timeout(self::TIMEOUT)
-                ->withToken($token)
-                ->withOptions(['verify' => config('services.ha.ssl_verify', true)])
-                ->get(rtrim($megrendeles->ha_url, '/') . '/api/states');
+            $response = self::lekeres($megrendeles->ha_url, '/api/states', $token);
 
             if ($response->successful()) {
                 $megrendeles->updateQuietly(['ha_utolso_ellenorzes' => now()]);
 
                 return [
                     'ok'       => true,
-                    'allapotok' => $response->json(),
+                    'allapotok' => array_filter((array) $response->json(), 'is_array'),
                     'hiba'     => null,
                 ];
             }
@@ -131,6 +126,27 @@ class HomeAssistantService
                 'hiba'     => 'HA instance nem elérhető: ' . $e->getMessage(),
             ];
         }
+    }
+
+    /**
+     * Kérés az ügyfél Home Assistantjéhez. Helyi hálózati cím megengedett, mert a HA gyakran ott fut,
+     * de a felhőszolgáltatók belső metaadat-címe (169.254.x.x) nem, és átirányítást sem követünk oda.
+     */
+    private static function lekeres(string $url, string $utvonal, string $token): Response
+    {
+        $host = (string) parse_url($url, PHP_URL_HOST);
+        $cimek = filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) ? [trim($host, '[]')] : (gethostbynamel($host) ?: []);
+
+        foreach ($cimek as $cim) {
+            if (preg_match('/^(169\.254\.|fe80:|::ffff:169\.254\.)/i', $cim)) {
+                throw new \RuntimeException('Ez a cím nem engedélyezett.');
+            }
+        }
+
+        return Http::timeout(self::TIMEOUT)
+            ->withToken($token)
+            ->withOptions(['verify' => config('services.ha.ssl_verify'), 'allow_redirects' => false])
+            ->get(rtrim($url, '/').$utvonal);
     }
 
     /**

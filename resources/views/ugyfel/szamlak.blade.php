@@ -282,7 +282,7 @@
             };
             $sikerFiz      = $szamla->fizetesek->where('statusz', 'fizetve')->first();
             $fizDat        = $sikerFiz?->fizetes_idopontja?->format('Y. m. d.') ?? '—';
-            $napok         = $szamla->fizetesi_hatarido ? now()->diffInDays($szamla->fizetesi_hatarido, false) : null;
+            $napok         = $szamla->fizetesi_hatarido ? $szamla->hatarido_napok : null;
             $fuggobenAtutalas = $szamla->fizetesek->where('statusz', 'fuggoben')->where('fizetes_mod', 'banki_atutalas')->isNotEmpty();
         @endphp
         <div class="sz-card" style="border-left: 4px solid #7c3aed;">

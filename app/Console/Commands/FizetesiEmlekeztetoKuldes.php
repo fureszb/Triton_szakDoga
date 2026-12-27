@@ -6,7 +6,6 @@ use App\Mail\FizetesiEmlekeztetoMail;
 use App\Models\FizetesEmlekeztetok;
 use App\Models\Szamla;
 use App\Services\EsemenyLogService;
-use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Mail;
 
@@ -37,10 +36,8 @@ class FizetesiEmlekeztetoKuldes extends Command
         }
 
         // ── Konfiguráció ──────────────────────────────────────────────────────
-        $napokElotte = $this->parseNapok(env('EMLEKEZTETOK_NAPOK_ELOTTE', '3,1'));
-        $napokUtana  = $this->parseNapok(env('EMLEKEZTETOK_NAPOK_UTANA', '1,7,14'));
-
-        $ma = Carbon::today();
+        $napokElotte = $this->parseNapok(config('services.emlekeztetok.napok_elotte'));
+        $napokUtana  = $this->parseNapok(config('services.emlekeztetok.napok_utana'));
 
         // ── Érintett számlák: nem fizetve, van határidő ───────────────────────
         $szamlak = Szamla::with(['megrendeles.ugyfel'])
@@ -68,8 +65,7 @@ class FizetesiEmlekeztetoKuldes extends Command
                 continue;
             }
 
-            $hatarido   = Carbon::parse($szamla->fizetesi_hatarido)->startOfDay();
-            $napokHatra = (int) $ma->diffInDays($hatarido, false); // pozitív=előtte, negatív=utána
+            $napokHatra = $szamla->hatarido_napok; // pozitív=előtte, negatív=utána
 
             // ── Határidő előtti emlékeztetők ──────────────────────────────────
             if ($napokHatra > 0 && in_array($napokHatra, $napokElotte)) {

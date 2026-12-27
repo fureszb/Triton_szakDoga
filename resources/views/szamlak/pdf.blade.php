@@ -466,7 +466,7 @@
         </div>
         <div class="meta-col">
             <div class="meta-label">Fizetési határidő</div>
-            <div class="meta-value {{ $szamla->getKesedelmes() ? '' : 'green' }}">
+            <div class="meta-value {{ $szamla->nyitott() && $szamla->hatarido_napok < 0 ? '' : 'green' }}">
                 {{ $szamla->fizetesi_hatarido?->format('Y. m. d.') }}
             </div>
         </div>
@@ -496,8 +496,8 @@
             @if($ugyfel?->szamlazasi_cim)
             <div class="party-line"><span>Számlázási cím:</span> {{ $ugyfel->szamlazasi_cim }}</div>
             @endif
-            @if($megrendeles?->varos)
-            <div class="party-line"><span>Város:</span> {{ $megrendeles->varos->Irny_szam }} {{ $megrendeles->varos->nev }}</div>
+            @if($ugyfel?->varos)
+            <div class="party-line"><span>Város:</span> {{ $ugyfel->varos->Irny_szam }} {{ $ugyfel->varos->nev }}</div>
             @endif
             @if($megrendeles?->utca_hazszam)
             <div class="party-line"><span>Utca/hsz.:</span> {{ $megrendeles->utca_hazszam }}</div>

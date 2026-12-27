@@ -29,7 +29,7 @@ class Munka extends Model
         return $this->belongsTo(Ugyfel::class, 'ugyfel_id');
     }
 
-    public function felhasznalt_anyagok()
+    public function felhasznaltAnyagok()
     {
         return $this->hasMany(FelhasznaltAnyag::class, 'munka_id');
     }

@@ -75,7 +75,7 @@
         default      => ['fuggoben',   'fa-question',        $szamla->statusz],
     };
     $ma = \Carbon\Carbon::today();
-    $napok = $szamla->fizetesi_hatarido ? $ma->diffInDays($szamla->fizetesi_hatarido, false) : null;
+    $napok = $szamla->fizetesi_hatarido ? $szamla->hatarido_napok : null;
 @endphp
 
 {{-- Fejléc --}}
@@ -95,7 +95,7 @@
         <a href="{{ route('szamlak.index') }}" class="btn-back">
             <i class="fas fa-arrow-left"></i> Vissza
         </a>
-        @if(!in_array($szamla->statusz, ['fizetve','stornozva']))
+        @if($szamla->szerkesztheto())
             <a href="{{ route('szamlak.edit', $szamla->szamla_id) }}" class="btn-edit">
                 <i class="fas fa-edit"></i> Szerkesztés
             </a>
@@ -106,7 +106,7 @@
                 </button>
             </form>
         @endif
-        @if($szamla->statusz === 'fizetve' && $szamla->szamla_tipus === 'szamla' && !$szamla->stornoSzamla)
+        @if($szamla->statusz !== 'stornozva' && $szamla->szamla_tipus !== 'storno')
             <form method="POST" action="{{ route('szamlak.storno', $szamla->szamla_id) }}" style="display:inline;"
                   onsubmit="return confirm('Biztosan stornózza a számlát? Ez a művelet visszafordíthatatlan.')">
                 @csrf

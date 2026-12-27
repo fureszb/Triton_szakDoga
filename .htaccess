@@ -1,0 +1,3 @@
+# Csak a public/ mappa szolgálható ki. Enélkül az Apache (XAMPP htdocs) letölthetővé
+# tenné a .env fájlt, a naplókat, az adatbázismentést és a .git mappát.
+Require all denied

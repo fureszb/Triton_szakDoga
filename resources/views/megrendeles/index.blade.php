@@ -2,8 +2,6 @@
 @section('content')
     @include('breadcrumbs')
 
-    <script src="https://kit.fontawesome.com/86a7bd8db7.js" crossorigin="anonymous"></script>
-
     <div class="page-header">
         <h1><i class="fas fa-clipboard-list"></i> Megrendelések</h1>
     </div>

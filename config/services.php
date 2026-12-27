@@ -42,4 +42,14 @@ return [
         'block_id' => env('BILLINGO_BLOCK_ID'),
     ],
 
+    'ha' => [
+        'ssl_verify' => env('HA_SSL_VERIFY', true),
+    ],
+
+    // Fizetési emlékeztetők: hány nappal a határidő előtt / után menjen levél
+    'emlekeztetok' => [
+        'napok_elotte' => env('EMLEKEZTETOK_NAPOK_ELOTTE', '3,1'),
+        'napok_utana' => env('EMLEKEZTETOK_NAPOK_UTANA', '1,7,14'),
+    ],
+
 ];

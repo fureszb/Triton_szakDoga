@@ -14,9 +14,11 @@ class Megrendeles extends Model
 
     // $primaryKey alapértelmezetten 'id'
     protected $fillable = [
-        'ugyfel_id', 'varos_id', 'megrendeles_nev', 'utca_hazszam', 'statusz', 'pdf_eleresi_ut',
+        'ugyfel_id', 'varos_id', 'megrendeles_nev', 'utca_hazszam', 'statusz',
         'ha_url', 'ha_token', 'ha_aktiv', 'ha_utolso_ellenorzes', 'ha_webhook_secret',
     ];
+
+    protected $hidden = ['ha_token', 'ha_webhook_secret'];
 
     protected $casts = [
         'ha_aktiv'             => 'boolean',
@@ -50,18 +52,16 @@ class Megrendeles extends Model
         );
     }
 
-    public function scopeSearch($query, $keyword)
-    {
-        return $query->where(function ($query) use ($keyword) {
-            $query->where('megrendeles_nev', 'LIKE', '%'.$keyword.'%')
-                ->orWhere('id', $keyword);
-        });
-    }
-
     /** Az ügyfél aláírásának helye a (nem nyilvános) storage/app alatt */
     public static function alairasUtvonal(int $id): string
     {
         return "alairasok/{$id}.png";
+    }
+
+    /** Az elkészült szerződés helye, szintén a nem nyilvános storage/app alatt */
+    public static function szerzodesUtvonal(int $id): string
+    {
+        return "szerzodesek/{$id}.pdf";
     }
 
     /** Számlázott vagy fizetett megrendelés nem törölhető (a bizonylatokat meg kell őrizni) */
@@ -70,7 +70,7 @@ class Megrendeles extends Model
         return $this->osszesSzamla()->withTrashed()->exists() || $this->fizetesek()->exists();
     }
 
-    /** Törlés a munkákkal együtt; hiba esetén semmi sem törlődik. Az aláírásfájlt a hívó törli utána. */
+    /** Törlés a munkákkal együtt; hiba esetén semmi sem törlődik. Az aláírást és a szerződést a hívó törli utána. */
     public function torlesKapcsolatokkal(): void
     {
         DB::transaction(function () {
@@ -115,6 +115,46 @@ class Megrendeles extends Model
     {
         return $this->hasMany(Szamla::class, 'megrendeles_id', 'id')
             ->where('szamla_tipus', 'dijbekero');
+    }
+
+    /** Amit most ki kell fizetni: nyitott díjbekérő, ha van, egyébként nyitott számla */
+    public function fizetendoBizonylat(bool $zarolva = false): ?Szamla
+    {
+        $elso = fn ($kapcsolat) => $kapcsolat
+            ->whereNotIn('statusz', [Szamla::STATUSZ_FIZETVE, Szamla::STATUSZ_STORNOZVA])
+            ->when($zarolva, fn ($q) => $q->lockForUpdate())
+            ->first();
+
+        return $elso($this->tobbDijbekero()) ?? $elso($this->tobbSzamla());
+    }
+
+    /** Bejelentett az ügyfél olyan átutalást, amelyet még senki sem hagyott jóvá? */
+    public function vanBejelentettUtalas(): bool
+    {
+        return $this->fizetesek()
+            ->where('statusz', Fizetes::STATUSZ_FUGGOBEN)
+            ->where('fizetes_mod', 'banki_atutalas')
+            ->exists();
+    }
+
+    /** Miért nem állítható ki most ilyen bizonylat, vagy null, ha kiállítható */
+    public function szamlazasiAkadaly(string $tipus): ?string
+    {
+        $aktiv = $this->osszesSzamla()
+            ->whereIn('szamla_tipus', [Szamla::TIPUS_SZAMLA, Szamla::TIPUS_DIJBEKERO])
+            ->where('statusz', '!=', Szamla::STATUSZ_STORNOZVA)
+            ->get();
+
+        if ($aktiv->contains('szamla_tipus', Szamla::TIPUS_SZAMLA)) {
+            return 'Ehhez a megrendeléshez már van érvényes számla. Új kiállítása előtt azt stornózni kell.';
+        }
+
+        // A kifizetett díjbekérőhöz még készülhet számla, a nyitottból viszont fizetéskor magától lesz
+        if ($aktiv->contains(fn ($b) => $tipus === Szamla::TIPUS_DIJBEKERO || $b->nyitott())) {
+            return 'Ehhez a megrendeléshez már van érvényes díjbekérő. Kifizetésekor a végleges számla magától elkészül.';
+        }
+
+        return null;
     }
 
     /** Fizetési tranzakciók */

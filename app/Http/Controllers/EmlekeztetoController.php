@@ -57,6 +57,10 @@ class EmlekeztetoController extends Controller
             'egyedi_uzenet' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        if (! $szamla->nyitott()) {
+            return back()->with('error', 'Fizetett vagy stornózott bizonylathoz nem küldhető emlékeztető.');
+        }
+
         // Ügyfél email cím meghatározása
         $szamla->load(['ugyfel', 'megrendeles.ugyfel']);
         $email = $szamla->ugyfel?->email
@@ -67,7 +71,7 @@ class EmlekeztetoController extends Controller
             return back()->with('error', 'Az ügyfélhez nem tartozik email cím. Emlékeztető nem küldhető.');
         }
 
-        $egyediUzenet = trim($request->input('egyedi_uzenet', ''));
+        $egyediUzenet = trim((string) $request->input('egyedi_uzenet'));
 
         $statusz = 'sikeres';
         $hibaUzenet = null;
