@@ -413,6 +413,7 @@
         <div class="form-card-body">
             <div class="sig-wrap">
                 @include('signaturePad')
+                <input type="hidden" name="alairas" id="alairas">
             </div>
         </div>
     </div>

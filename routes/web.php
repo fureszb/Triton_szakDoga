@@ -84,7 +84,6 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/send-mail', [MailController::class, 'sendMailWithPdf']);
         Route::get('/preview-pdf', [MailController::class, 'previewPdf']);
-        Route::post('/save-image', [SignaturePadController::class, 'saveImage']);
         Route::get('/signaturepad', [SignaturePadController::class, 'index'])->name('signaturepad');
 
         Route::post('/varos', [VarosController::class, 'store'])->name('varos.store');
@@ -178,6 +177,9 @@ Route::middleware('auth')->group(function () {
 });
 
 require __DIR__.'/auth.php';
+
+// ── Stripe webhook – auth nélküli, Stripe-aláírással védett ───────────────────
+Route::post('/stripe/webhook', [PaymentController::class, 'webhook'])->name('stripe.webhook');
 
 // ── HA Webhook – auth nélküli, HMAC-SHA256 védett ─────────────────────────────
 // A CSRF kizárás: app/Http/Middleware/VerifyCsrfToken.php $except tömbben

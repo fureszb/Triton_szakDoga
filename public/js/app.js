@@ -100,41 +100,13 @@ document.addEventListener('DOMContentLoaded', function () {
             } else {
 
                 const dataURL = signaturePad.toDataURL();
-                saveImage(dataURL);
+                // Az aláírás a megrendeléssel együtt, ugyanabban a kérésben megy el
+                document.getElementById('alairas').value = dataURL;
             }
         });
     }
 
 });
-
-function saveImage(dataURL) {
-    const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
-
-    fetch('/save-image', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-TOKEN': csrfToken
-        },
-        body: JSON.stringify({ dataURL: dataURL })
-    })
-        .then(response => {
-            if (response.ok) {
-                console.log('Kép mente');
-                // Sikerüzenet megjelenítése
-                //alert('Az aláírás és az ügyfél sikeresen mentve lett!');
-                // 1 másodperc várakozás után átirányítás
-                /*setTimeout(() => {
-                  window.location.href = '/send-mail';
-                }, 1000);*/
-            } else {
-                console.error('Error saving image:', response.statusText);
-            }
-        })
-        .catch(error => {
-            console.error('Error saving image:', error);
-        });
-}
 
 // Ez a funkció mostantól fogad egy dataURL paramétert, amelyet a signaturePad.toDataURL() hívás eredményez
 function saveImage2(dataURL) {

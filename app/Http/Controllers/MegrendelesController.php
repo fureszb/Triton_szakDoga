@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Facades\Storage;
 
 class MegrendelesController extends Controller
 {
@@ -97,6 +98,7 @@ class MegrendelesController extends Controller
 
         Munka::where('megrendeles_id', $megrendeles->id)->delete();
         $megrendeles->delete();
+        Storage::delete(Megrendeles::alairasUtvonal($megrendeles->id));
 
         return redirect()->route('megrendeles.index')->with('success', 'Megrendelés sikeresen törölve');
     }
@@ -116,6 +118,11 @@ class MegrendelesController extends Controller
             'anyag_id' => 'nullable|array',
             'anyag_id.*' => 'nullable|exists:anyag,id',
             'mennyiseg' => 'nullable|array',
+            'alairas' => ['bail', 'nullable', 'string', 'max:3000000', function ($mezo, $ertek, $hiba) {
+                if ($this->alairasKep($ertek) === null) {
+                    $hiba('Az aláírás képe érvénytelen.');
+                }
+            }],
         ], [
             'megrendeles_nev.required' => 'A megrendelés nevének megadása kötelező.',
             'varos_id.required' => 'A város kiválasztása kötelező.',
@@ -142,6 +149,10 @@ class MegrendelesController extends Controller
             'statusz' => $request->input('statusz', 'Folyamatban'),
         ]);
         $megrendeles->save();
+
+        if ($request->filled('alairas')) {
+            Storage::put(Megrendeles::alairasUtvonal($megrendeles->id), $this->alairasKep($request->input('alairas')));
+        }
 
         $ugyfel = Ugyfel::find($request->ugyfel_id);
         Session::put('ugyfelData', [
@@ -276,6 +287,20 @@ class MegrendelesController extends Controller
         return redirect()->route('megrendeles.index')->with('success', 'Megrendelés sikeresen frissítve.');
     }
 
+    /** Az aláírópad PNG data URL-jéből a kép bájtjai, vagy null, ha nem valódi PNG. */
+    private function alairasKep(string $dataUrl): ?string
+    {
+        $elotag = 'data:image/png;base64,';
+        if (! str_starts_with($dataUrl, $elotag)) {
+            return null;
+        }
+
+        $kep = base64_decode(substr($dataUrl, strlen($elotag)), true);
+        $info = $kep ? @getimagesizefromstring($kep) : false;
+
+        return $info && $info[2] === IMAGETYPE_PNG ? $kep : null;
+    }
+
     public function getSzerelokBySzolgaltatas($szolgaltatasId)
     {
         $szerelok = Szerelo::whereHas('szolgaltatasok', function ($query) use ($szolgaltatasId) {
@@ -287,54 +312,39 @@ class MegrendelesController extends Controller
 
     public function downloadPdf(Request $request, $ugyfelId, $ugyfelNev, $szolgaltatasId, $megrendelesId)
     {
-        $megrendeles = Megrendeles::with(['ugyfel', 'munkak'])
-            ->whereHas('ugyfel', function ($query) use ($ugyfelId, $ugyfelNev) {
-                $query->where('id', $ugyfelId)->where('nev', $ugyfelNev);
-            })
-            ->whereHas('munkak', function ($query) use ($szolgaltatasId) {
-                $query->where('szolgaltatas_id', $szolgaltatasId);
-            })
-            ->first();
+        $pdfFilePath = $this->szerzodesPdf($request, $ugyfelId, $ugyfelNev, $szolgaltatasId, $megrendelesId);
 
-        if (! $megrendeles) {
-            return response()->json(['error' => 'A dokumentum nem található.'], 404);
-        }
-
-        $pdfFileName = $ugyfelId.'_'.$ugyfelNev.'_'.$szolgaltatasId.'_'.$megrendelesId.'.pdf';
-        $pdfFilePath = storage_path('app/public/'.$pdfFileName);
-
-        if (File::exists($pdfFilePath)) {
-            return response()->download($pdfFilePath, $pdfFileName);
-        }
-
-        return response()->json(['error' => 'A fájl nem található.'], 404);
+        return $pdfFilePath
+            ? response()->download($pdfFilePath)
+            : response()->json(['error' => 'A dokumentum nem található.'], 404);
     }
 
     public function viewPdf(Request $request, $ugyfelId, $ugyfelNev, $szolgaltatasId, $megrendelesId)
     {
-        $megrendeles = Megrendeles::with(['ugyfel', 'munkak'])
-            ->whereHas('ugyfel', function ($query) use ($ugyfelId, $ugyfelNev) {
+        $pdfFilePath = $this->szerzodesPdf($request, $ugyfelId, $ugyfelNev, $szolgaltatasId, $megrendelesId);
+
+        return $pdfFilePath
+            ? response()->file($pdfFilePath, ['Content-Type' => 'application/pdf'])
+            : response()->json(['error' => 'A dokumentum nem található.'], 404);
+    }
+
+    /** A szerződés fájlja, ha létezik és a felhasználó láthatja; ügyfél csak a sajátját. */
+    private function szerzodesPdf(Request $request, $ugyfelId, $ugyfelNev, $szolgaltatasId, $megrendelesId): ?string
+    {
+        $user = $request->user();
+
+        $letezik = Megrendeles::whereKey($megrendelesId)
+            ->whereHas('ugyfel', function ($query) use ($user, $ugyfelId, $ugyfelNev) {
                 $query->where('id', $ugyfelId)->where('nev', $ugyfelNev);
+                if (! in_array($user->role, ['Admin', 'Uzletkoto'], true)) {
+                    $query->where('user_id', $user->id);
+                }
             })
-            ->whereHas('munkak', function ($query) use ($szolgaltatasId) {
-                $query->where('szolgaltatas_id', $szolgaltatasId);
-            })
-            ->first();
+            ->whereHas('munkak', fn ($query) => $query->where('szolgaltatas_id', $szolgaltatasId))
+            ->exists();
 
-        if (! $megrendeles) {
-            return response()->json(['error' => 'A dokumentum nem található.'], 404);
-        }
+        $utvonal = storage_path('app/public/'.$ugyfelId.'_'.$ugyfelNev.'_'.$szolgaltatasId.'_'.$megrendelesId.'.pdf');
 
-        $pdfFileName = $ugyfelId.'_'.$ugyfelNev.'_'.$szolgaltatasId.'_'.$megrendelesId.'.pdf';
-        $pdfFilePath = storage_path('app/public/'.$pdfFileName);
-
-        if (File::exists($pdfFilePath)) {
-            return response()->file($pdfFilePath, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'inline; filename="'.$pdfFileName.'"',
-            ]);
-        }
-
-        return response()->json(['error' => 'A fájl nem található.'], 404);
+        return $letezik && File::exists($utvonal) ? $utvonal : null;
     }
 }

@@ -29,83 +29,7 @@ class BillingoService
     }
 
     /**
-     * Számla létrehozása Billingóban egy megrendelés alapján.
-     * Visszaad egy tömböt: ['id', 'invoice_number', 'pdf_url'] vagy dob kivételt.
-     */
-    public function createInvoice(Megrendeles $megrendeles): array
-    {
-        $ugyfel = $megrendeles->ugyfel;
-        $varos = $megrendeles->varos;
-        $osszeg = (float) $megrendeles->Vegosszeg;
-
-        // Fizetési határidő: ha be van állítva, különben ma + 8 nap
-        $hatarido = $megrendeles->FizetesiHatarido
-            ? $megrendeles->FizetesiHatarido->format('Y-m-d')
-            : now()->addDays(8)->format('Y-m-d');
-
-        $payload = [
-            'vendor_id' => (int) $this->blockId,
-            'partner' => [
-                'name' => $ugyfel?->szamlazasi_nev ?? $megrendeles->megrendeles_nev,
-                'address' => [
-                    'country_code' => 'HU',
-                    'post_code' => (string) ($varos?->Irny_szam ?? ''),
-                    'city' => $varos?->nev ?? '',
-                    'address' => $ugyfel?->szamlazasi_cim ?? $megrendeles->utca_hazszam ?? '',
-                ],
-                'taxcode' => $ugyfel?->adoszam ?? null,
-                'emails' => $ugyfel?->email ? [$ugyfel->email] : [],
-            ],
-            'block_id' => (int) $this->blockId,
-            'type' => 'invoice',
-            'fulfillment_date' => now()->format('Y-m-d'),
-            'due_date' => $hatarido,
-            'payment_method' => $megrendeles->FizetesiMod === 'stripe' ? 'online_bankcard' : 'transfer',
-            'language' => 'hu',
-            'currency' => 'HUF',
-            'items' => [
-                [
-                    'name' => 'Megrendelés #'.str_pad($megrendeles->id, 5, '0', STR_PAD_LEFT)
-                                       .' – '.$megrendeles->megrendeles_nev,
-                    'unit_price' => $osszeg,
-                    'unit_price_type' => 'gross',
-                    'quantity' => 1,
-                    'unit' => 'db',
-                    'vat' => '27%',
-                ],
-            ],
-        ];
-
-        $response = Http::withHeaders([
-            'X-API-KEY' => $this->apiKey,
-            'Content-Type' => 'application/json',
-            'Accept' => 'application/json',
-        ])->post("{$this->baseUrl}/documents", $payload);
-
-        if (! $response->successful()) {
-            Log::error('Billingo hiba', [
-                'status' => $response->status(),
-                'body' => $response->body(),
-                'payload' => $payload,
-            ]);
-            throw new \RuntimeException('Billingo számla kiállítás sikertelen: '.$response->body());
-        }
-
-        $data = $response->json();
-
-        // PDF link lekérése
-        $pdfUrl = $this->getInvoicePdfUrl($data['id'] ?? null);
-
-        return [
-            'id' => $data['id'] ?? null,
-            'invoice_number' => $data['invoice_number'] ?? null,
-            'pdf_url' => $pdfUrl,
-        ];
-    }
-
-    /**
      * Számla kiállítása Billingóban egy Szamla modell alapján.
-     * (A díjbekérőből generált végleges számlához használandó.)
      *
      * @throws \RuntimeException
      */
@@ -127,8 +51,8 @@ class BillingoService
             foreach ($szamla->tetelek as $tetel) {
                 $items[] = [
                     'name' => $tetel->nev,
-                    'unit_price' => (float) $tetel->brutto_osszeg,
-                    'unit_price_type' => 'gross',
+                    'unit_price' => (float) $tetel->egyseg_netto_ar,
+                    'unit_price_type' => 'net',
                     'quantity' => (float) $tetel->mennyiseg,
                     'unit' => $tetel->mertekegyseg,
                     'vat' => $tetel->afa_kulcs.'%',

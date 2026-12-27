@@ -9,9 +9,14 @@ use App\Models\Szamla;
 use App\Models\Ugyfel;
 use App\Models\User;
 use App\Models\Varos;
+use App\Notifications\FiokLetrehozvaNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class UgyfelController extends Controller
 {
@@ -69,7 +74,7 @@ class UgyfelController extends Controller
         $user = User::create([
             'nev' => $request->nev,
             'email' => $request->email,
-            'password' => Hash::make('1122'),
+            'password' => Hash::make(Str::random(40)), // senki nem ismeri; az ügyfél a levélben kapott linken állít be sajátot
         ]);
 
         $ugyfel = new Ugyfel();
@@ -83,7 +88,16 @@ class UgyfelController extends Controller
         $ugyfel->adoszam = $request->adoszam;
         $ugyfel->save();
 
-        return redirect()->route('ugyfel.index')->with('success', 'Ügyfél sikeresen létrehozva!');
+        try {
+            $user->notify(new FiokLetrehozvaNotification(Password::createToken($user)));
+        } catch (\Throwable $e) {
+            Log::error('Fiókaktiváló email hiba: '.$e->getMessage());
+
+            return redirect()->route('ugyfel.index')->with('error',
+                'Az ügyfél létrejött, de a jelszóbeállító levelet nem sikerült elküldeni. Az ügyfél az „Elfelejtett jelszó" oldalon kérhet újat.');
+        }
+
+        return redirect()->route('ugyfel.index')->with('success', 'Ügyfél sikeresen létrehozva! A jelszóbeállító linket e-mailben elküldtük neki.');
     }
 
     public function show($id)
@@ -150,6 +164,7 @@ class UgyfelController extends Controller
 
             Munka::where('megrendeles_id', $megrendelesID)->delete();
             Megrendeles::where('id', $megrendelesID)->delete();
+            Storage::delete(Megrendeles::alairasUtvonal($megrendelesID));
         }
 
         $ugyfel->delete();

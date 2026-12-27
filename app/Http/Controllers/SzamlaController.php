@@ -235,6 +235,10 @@ class SzamlaController extends Controller
             return back()->with('info', 'A számla már fizetve van.');
         }
 
+        if ($szamla->statusz === 'stornozva' || $szamla->szamla_tipus === 'storno') {
+            return back()->with('error', 'Stornózott számla nem jelölhető fizetettnek.');
+        }
+
         $fizetesiMod = $request->get('mod', 'banki_atutalas');
         $veglegSzamla = null;
 
@@ -341,6 +345,10 @@ class SzamlaController extends Controller
             $szamla->load('tetelek');
             $szamla->update(['statusz' => 'stornozva']);
 
+            // A stornózott számlára bejelentett átutalás ne blokkolja az új számla fizetését
+            $szamla->fizetesek()->where('statusz', Fizetes::STATUSZ_FUGGOBEN)
+                ->update(['statusz' => Fizetes::STATUSZ_SIKERTELEN]);
+
             $storno = Szamla::create([
                 'megrendeles_id' => $szamla->megrendeles_id,
                 'ugyfel_id' => $szamla->ugyfel_id,
@@ -394,13 +402,17 @@ class SzamlaController extends Controller
             return back()->with('error', 'Billingo API nincs konfigurálva.');
         }
 
+        if ($szamla->statusz === 'stornozva' || $szamla->szamla_tipus === 'storno') {
+            return back()->with('error', 'Stornózott számla nem állítható ki Billingóban.');
+        }
+
         if ($szamla->billingo_id) {
             return back()->with('info', 'Már ki van állítva Billingo számla ('.$szamla->billingo_szam.').');
         }
 
         try {
             $megrendeles = $szamla->megrendeles;
-            $adatok = $this->billingo->createInvoice($megrendeles);
+            $adatok = $this->billingo->createInvoiceFromSzamla($szamla);
 
             $szamla->update([
                 'billingo_id' => $adatok['id'],

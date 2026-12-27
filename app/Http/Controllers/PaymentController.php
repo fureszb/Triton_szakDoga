@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Stripe\Checkout\Session as StripeSession;
 
 class PaymentController extends Controller
 {
@@ -31,13 +32,7 @@ class PaymentController extends Controller
     // ─────────────────────────────────────────────────────────────────────────
     public function checkout(Megrendeles $megrendeles)
     {
-        $user = auth()->user();
-        if ($user->role === 'Ugyfel') {
-            $ugyfel = $user->ugyfel;
-            if (! $ugyfel || $ugyfel->id !== $megrendeles->ugyfel_id) {
-                abort(403);
-            }
-        }
+        $this->ellenorizHozzaferes($megrendeles);
 
         // Ha már van függőben lévő átutalás bejelentés, blokkoljuk az újabb fizetést
         $fuggobenFizetes = $megrendeles->fizetesek()
@@ -78,13 +73,7 @@ class PaymentController extends Controller
     // ─────────────────────────────────────────────────────────────────────────
     public function stripeCheckout(Megrendeles $megrendeles)
     {
-        $user = auth()->user();
-        if ($user->role === 'Ugyfel') {
-            $ugyfel = $user->ugyfel;
-            if (! $ugyfel || $ugyfel->id !== $megrendeles->ugyfel_id) {
-                abort(403);
-            }
-        }
+        $this->ellenorizHozzaferes($megrendeles);
 
         $szamla = $megrendeles->tobbDijbekero()->whereNotIn('statusz', ['fizetve', 'stornozva'])->first()
                ?? $megrendeles->tobbSzamla()->whereNotIn('statusz', ['fizetve', 'stornozva'])->first();
@@ -105,7 +94,7 @@ class PaymentController extends Controller
         try {
             $checkoutUrl = $this->stripe->createCheckoutSession(
                 $megrendeles,
-                (float) $szamla->brutto_osszeg,
+                $szamla,
                 $successUrl,
                 $cancelUrl
             );
@@ -124,13 +113,7 @@ class PaymentController extends Controller
     // ─────────────────────────────────────────────────────────────────────────
     public function bankTransfer(Request $request, Megrendeles $megrendeles)
     {
-        $user = auth()->user();
-        if ($user->role === 'Ugyfel') {
-            $ugyfel = $user->ugyfel;
-            if (! $ugyfel || $ugyfel->id !== $megrendeles->ugyfel_id) {
-                abort(403);
-            }
-        }
+        $this->ellenorizHozzaferes($megrendeles);
 
         $request->validate([
             'kozlemeny' => ['required', 'string', 'min:4', 'max:100'],
@@ -233,103 +216,24 @@ class PaymentController extends Controller
     // ─────────────────────────────────────────────────────────────────────────
     public function success(Request $request, Megrendeles $megrendeles)
     {
+        $this->ellenorizHozzaferes($megrendeles);
+
         $sessionId = $request->query('session_id');
+        if (! is_string($sessionId) || $sessionId === '') {
+            return $this->fizetesNemIgazolt('A fizetés nem igazolható: hiányzik a tranzakció azonosítója.');
+        }
 
-        $veglegSzamla = null;
+        try {
+            $session = $this->stripe->retrieveSession($sessionId);
+        } catch (\Throwable $e) {
+            Log::error('Stripe session lekérdezési hiba: '.$e->getMessage());
 
-        // A tranzakció belsejében lockoljuk a számlát, hogy a Stripe webhook
-        // és a success() oldal ne hozzon létre duplikált Fizetes rekordot
-        // (race condition: webhook firstOrCreate vs. success create – UNIQUE violation)
-        DB::transaction(function () use ($megrendeles, $sessionId, &$veglegSzamla) {
+            return $this->fizetesNemIgazolt('A fizetést most nem tudtuk ellenőrizni. Ha a terhelés megtörtént, a számla állapota hamarosan frissül.');
+        }
 
-            // Fizetett bizonylat megkeresése – FOR UPDATE lock a race condition ellen
-            $fizetetBizonylat = $megrendeles->tobbDijbekero()
-                                    ->with('fizetesek', 'tetelek')
-                                    ->whereNotIn('statusz', ['fizetve', 'stornozva'])
-                                    ->lockForUpdate()
-                                    ->first()
-                             ?? $megrendeles->tobbSzamla()
-                                    ->with('fizetesek', 'tetelek')
-                                    ->whereNotIn('statusz', ['fizetve', 'stornozva'])
-                                    ->lockForUpdate()
-                                    ->first();
-
-            // Ha a webhook már feldolgozta (fizetve státusz), nincs teendő
-            if (! $fizetetBizonylat) {
-                return;
-            }
-
-            // 1) Fizetési rekord – firstOrCreate: ha a webhook már létrehozta
-            //    (stripe_session_id UNIQUE constraint), nem duplázunk
-            $fizetes = Fizetes::firstOrCreate(
-                ['stripe_session_id' => $sessionId],
-                [
-                    'szamla_id'         => $fizetetBizonylat->szamla_id,
-                    'megrendeles_id'    => $megrendeles->id,
-                    'ugyfel_id'         => $megrendeles->ugyfel_id,
-                    'fizetes_mod'       => 'stripe',
-                    'osszeg'            => $fizetetBizonylat->brutto_osszeg,
-                    'deviza'            => 'HUF',
-                    'statusz'           => Fizetes::STATUSZ_FIZETVE,
-                    'fizetes_idopontja' => now(),
-                ]
-            );
-
-            // 2) Bizonylat státusz → fizetve, fizetési mód rögzítve
-            $fizetetBizonylat->update(['statusz' => 'fizetve', 'fizetesi_mod' => 'stripe']);
-
-            FizetesAuditLog::naplo(
-                $fizetetBizonylat->szamla_id,
-                'fizetes_teljesult',
-                ['uj' => ['statusz' => 'fizetve', 'mod' => 'stripe', 'session' => $sessionId]],
-                $fizetes->fizetes_id,
-                $megrendeles->id
-            );
-
-            // 3) Ha díjbekérő volt: automatikusan generáljuk a végleges számlát
-            if ($fizetetBizonylat->szamla_tipus === Szamla::TIPUS_DIJBEKERO) {
-                try {
-                    $veglegSzamla = $this->szamlaService->dijbekerobolVeglesSzamla(
-                        $fizetetBizonylat, 'stripe'
-                    );
-                } catch (\Throwable $e) {
-                    Log::error('Végleges számla generálás hiba (Stripe success): '.$e->getMessage());
-                }
-            } else {
-                $veglegSzamla = $fizetetBizonylat;
-            }
-
-            // 4) Billingo kiállítás a végleges számlára (ha van, és Billingo be van konfigurálva)
-            if ($veglegSzamla && ! $veglegSzamla->billingo_id && $this->billingo->isConfigured()) {
-                try {
-                    $adatok = $this->billingo->createInvoiceFromSzamla($veglegSzamla->fresh());
-                    $veglegSzamla->update([
-                        'billingo_id' => $adatok['id'],
-                        'billingo_szam' => $adatok['invoice_number'],
-                        'billingo_pdf_url' => $adatok['pdf_url'],
-                    ]);
-                } catch (\Throwable $e) {
-                    Log::error('Billingo auto-számla hiba (Stripe success): '.$e->getMessage());
-                }
-            }
-        });
-
-        $megrendeles->load('tobbSzamla')->frissitStatusz();
-
-        // 5) Értesítő email az ügyfélnek (tranzakción kívül – email hiba ne rollbackelje a fizetést)
-        $email = $megrendeles->ugyfel?->email;
-        if ($email && $veglegSzamla) {
-            try {
-                Mail::to($email)->send(new SzamlaKiallitasMail($veglegSzamla->fresh()));
-                FizetesAuditLog::naplo(
-                    $veglegSzamla->szamla_id,
-                    'ertesito_email_kuldve',
-                    ['uj' => ['email' => $email, 'tipus' => 'szamla_kiallitas', 'trigger' => 'stripe_success']],
-                    megrendelesId: $megrendeles->id
-                );
-            } catch (\Throwable $e) {
-                Log::error('Számla értesítő email hiba: '.$e->getMessage());
-            }
+        if ((int) ($session->metadata->megrendeles_id ?? 0) !== $megrendeles->id
+            || ! $this->stripeFizetesFeldolgozasa($session)) {
+            return $this->fizetesNemIgazolt('A Stripe nem igazolta vissza a fizetést.');
         }
 
         return view('megrendeles.fizetes_sikeres', compact('megrendeles'));
@@ -340,6 +244,8 @@ class PaymentController extends Controller
     // ─────────────────────────────────────────────────────────────────────────
     public function cancel(Megrendeles $megrendeles)
     {
+        $this->ellenorizHozzaferes($megrendeles);
+
         return view('megrendeles.fizetes_megsem', compact('megrendeles'));
     }
 
@@ -359,56 +265,163 @@ class PaymentController extends Controller
             return response('Webhook error', 400);
         }
 
-        if ($event->type === 'checkout.session.completed') {
-            $session = $event->data->object;
-            $megrendelesId = $session->metadata->megrendeles_id ?? null;
-
-            if ($megrendelesId) {
-                $megrendeles = Megrendeles::find($megrendelesId);
-                $fizetetBizonylat = $megrendeles?->dijbekero()->first()
-                                 ?? $megrendeles?->szamla()->first();
-
-                if ($fizetetBizonylat && $fizetetBizonylat->statusz !== 'fizetve') {
-                    $fizetes = Fizetes::firstOrCreate(
-                        ['stripe_session_id' => $session->id],
-                        [
-                            'szamla_id' => $fizetetBizonylat->szamla_id,
-                            'megrendeles_id' => $megrendelesId,
-                            'ugyfel_id' => $megrendeles->ugyfel_id,
-                            'fizetes_mod' => 'stripe',
-                            'osszeg' => $fizetetBizonylat->brutto_osszeg,
-                            'deviza' => 'HUF',
-                            'statusz' => 'fizetve',
-                            'stripe_payment_intent_id' => $session->payment_intent,
-                            'fizetes_idopontja' => now(),
-                        ]
-                    );
-
-                    $fizetetBizonylat->update(['statusz' => 'fizetve', 'fizetesi_mod' => 'stripe']);
-
-                    // Végleges számla generálás díjbekérő esetén
-                    if ($fizetetBizonylat->szamla_tipus === Szamla::TIPUS_DIJBEKERO) {
-                        try {
-                            $veglegSzamla = $this->szamlaService->dijbekerobolVeglesSzamla(
-                                $fizetetBizonylat->fresh()->load('tetelek'), 'stripe'
-                            );
-                            if (! $veglegSzamla->billingo_id && $this->billingo->isConfigured()) {
-                                $adatok = $this->billingo->createInvoiceFromSzamla($veglegSzamla->fresh());
-                                $veglegSzamla->update([
-                                    'billingo_id' => $adatok['id'],
-                                    'billingo_szam' => $adatok['invoice_number'],
-                                    'billingo_pdf_url' => $adatok['pdf_url'],
-                                ]);
-                            }
-                        } catch (\Throwable $e) {
-                            Log::error('Webhook végleges számla hiba: '.$e->getMessage());
-                        }
-                    }
-                }
-            }
+        if (in_array($event->type, ['checkout.session.completed', 'checkout.session.async_payment_succeeded'], true)) {
+            $this->stripeFizetesFeldolgozasa($event->data->object);
         }
 
         return response('OK', 200);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // KÖZÖS SEGÉDEK
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** Ügyfél csak a saját megrendelését fizetheti; munkatárs bármelyiket kezelheti. */
+    private function ellenorizHozzaferes(Megrendeles $megrendeles): void
+    {
+        $user = auth()->user();
+        if (in_array($user->role, ['Admin', 'Uzletkoto'], true)) {
+            return;
+        }
+
+        abort_unless($user->ugyfel && $user->ugyfel->id === $megrendeles->ugyfel_id, 403);
+    }
+
+    private function fizetesNemIgazolt(string $uzenet)
+    {
+        $route = auth()->user()->role === 'Ugyfel' ? 'ugyfel.megrendelesek' : 'megrendeles.index';
+
+        return redirect()->route($route)->with('error', $uzenet);
+    }
+
+    /**
+     * A Stripe-tól kapott (lekérdezett vagy aláírt webhookban érkezett) session könyvelése.
+     * A visszatérő oldal és a webhook is ezt hívja; ugyanaz a session csak egyszer könyvelődik.
+     *
+     * @return bool igaz, ha a fizetés igazoltan megtörtént és rögzítve van
+     */
+    private function stripeFizetesFeldolgozasa(StripeSession $session): bool
+    {
+        if ($session->payment_status !== 'paid') {
+            return false;
+        }
+
+        $veglegSzamla = null;
+
+        $rogzitve = DB::transaction(function () use ($session, &$veglegSzamla) {
+            $bizonylat = Szamla::where('szamla_id', $session->metadata->szamla_id ?? null)
+                ->where('megrendeles_id', $session->metadata->megrendeles_id ?? null)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $bizonylat) {
+                Log::error('Stripe fizetés számla nélkül érkezett.', ['session' => $session->id]);
+
+                return false;
+            }
+
+            if (Fizetes::where('stripe_session_id', $session->id)->exists()) {
+                return true;
+            }
+
+            if ($session->currency !== 'huf'
+                || (int) $session->amount_total !== StripeService::fillerben((float) $bizonylat->brutto_osszeg)) {
+                Log::error('A Stripe-fizetés összege nem egyezik a számláéval.', [
+                    'session' => $session->id, 'szamla_id' => $bizonylat->szamla_id,
+                ]);
+
+                return false;
+            }
+
+            $nyitott = ! in_array($bizonylat->statusz, [Szamla::STATUSZ_FIZETVE, Szamla::STATUSZ_STORNOZVA], true);
+
+            $fizetes = Fizetes::create([
+                'szamla_id'                => $bizonylat->szamla_id,
+                'megrendeles_id'           => $bizonylat->megrendeles_id,
+                'ugyfel_id'                => $bizonylat->ugyfel_id,
+                'fizetes_mod'              => 'stripe',
+                'osszeg'                   => $bizonylat->brutto_osszeg,
+                'deviza'                   => 'HUF',
+                'statusz'                  => Fizetes::STATUSZ_FIZETVE,
+                'stripe_session_id'        => $session->id,
+                'stripe_payment_intent_id' => $session->payment_intent,
+                'fizetes_idopontja'        => now(),
+                'megjegyzes'               => $nyitott ? null : 'Már lezárt számlára érkezett fizetés – visszatérítés szükséges lehet.',
+            ]);
+
+            FizetesAuditLog::naplo(
+                $bizonylat->szamla_id,
+                'fizetes_teljesult',
+                ['uj' => ['mod' => 'stripe', 'session' => $session->id], 'megjegyzes' => $fizetes->megjegyzes],
+                $fizetes->fizetes_id,
+                $bizonylat->megrendeles_id
+            );
+
+            if (! $nyitott) {
+                Log::warning('Stripe-fizetés érkezett már lezárt számlára.', [
+                    'session' => $session->id, 'szamla_id' => $bizonylat->szamla_id,
+                ]);
+
+                return true;
+            }
+
+            $bizonylat->update(['statusz' => Szamla::STATUSZ_FIZETVE, 'fizetesi_mod' => 'stripe']);
+
+            if ($bizonylat->szamla_tipus === Szamla::TIPUS_DIJBEKERO) {
+                try {
+                    $veglegSzamla = $this->szamlaService->dijbekerobolVeglesSzamla($bizonylat, 'stripe');
+                } catch (\Throwable $e) {
+                    Log::error('Végleges számla generálás hiba (Stripe): '.$e->getMessage());
+                }
+            } else {
+                $veglegSzamla = $bizonylat;
+            }
+
+            return true;
+        });
+
+        // Csak az a hívás jut ide számlával, amelyik ténylegesen könyvelt
+        if ($veglegSzamla) {
+            $this->stripeUtomunkak($veglegSzamla);
+        }
+
+        return $rogzitve;
+    }
+
+    /** Billingo-kiállítás és értesítő levél – a tranzakción kívül, hogy hibájuk ne vonja vissza a fizetést. */
+    private function stripeUtomunkak(Szamla $szamla): void
+    {
+        $szamla->megrendeles->frissitStatusz();
+
+        if (! $szamla->billingo_id && $this->billingo->isConfigured()) {
+            try {
+                $adatok = $this->billingo->createInvoiceFromSzamla($szamla->fresh());
+                $szamla->update([
+                    'billingo_id' => $adatok['id'],
+                    'billingo_szam' => $adatok['invoice_number'],
+                    'billingo_pdf_url' => $adatok['pdf_url'],
+                ]);
+            } catch (\Throwable $e) {
+                Log::error('Billingo auto-számla hiba (Stripe): '.$e->getMessage());
+            }
+        }
+
+        $email = $szamla->megrendeles->ugyfel?->email;
+        if (! $email) {
+            return;
+        }
+
+        try {
+            Mail::to($email)->send(new SzamlaKiallitasMail($szamla->fresh()));
+            FizetesAuditLog::naplo(
+                $szamla->szamla_id,
+                'ertesito_email_kuldve',
+                ['uj' => ['email' => $email, 'tipus' => 'szamla_kiallitas', 'trigger' => 'stripe']],
+                megrendelesId: $szamla->megrendeles_id
+            );
+        } catch (\Throwable $e) {
+            Log::error('Számla értesítő email hiba: '.$e->getMessage());
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -416,16 +429,15 @@ class PaymentController extends Controller
     // ─────────────────────────────────────────────────────────────────────────
     public function manualMarkPaid(Request $request, Megrendeles $megrendeles)
     {
-        // Fizetendő bizonylat: díjbekérő ha van, egyébként végleges számla
-        $fizetetBizonylat = $megrendeles->dijbekero()->with('tetelek')->first()
-                         ?? $megrendeles->szamla()->with('tetelek')->first();
+        // Fizetendő bizonylat: nyitott díjbekérő ha van, egyébként nyitott végleges számla
+        $lezart = [Szamla::STATUSZ_FIZETVE, Szamla::STATUSZ_STORNOZVA];
+        $fizetetBizonylat = $megrendeles->tobbDijbekero()->whereNotIn('statusz', $lezart)->with('tetelek')->first()
+                         ?? $megrendeles->tobbSzamla()->whereNotIn('statusz', $lezart)->with('tetelek')->first();
 
         if (! $fizetetBizonylat) {
-            return back()->with('error', 'Ehhez a megrendeléshez még nincs kiállított számla vagy díjbekérő.');
-        }
-
-        if ($fizetetBizonylat->statusz === 'fizetve') {
-            return back()->with('info', 'Ez a megrendelés már fizetve van jelölve.');
+            return $megrendeles->osszesSzamla()->where('statusz', Szamla::STATUSZ_FIZETVE)->exists()
+                ? back()->with('info', 'Ez a megrendelés már fizetve van jelölve.')
+                : back()->with('error', 'Ehhez a megrendeléshez nincs fizethető számla vagy díjbekérő.');
         }
 
         $veglegSzamla = null;
@@ -435,6 +447,7 @@ class PaymentController extends Controller
             // Ha az ügyfél korábban bejelentett átutalást (fuggoben rekord), azt frissítjük
             // fizettévé ahelyett, hogy új rekordot hoznánk létre – így nincs árva rekord az adatbázisban
             $meglevoFuggoben = $megrendeles->fizetesek()
+                ->where('szamla_id', $fizetetBizonylat->szamla_id)
                 ->where('statusz', Fizetes::STATUSZ_FUGGOBEN)
                 ->where('fizetes_mod', 'banki_atutalas')
                 ->first();

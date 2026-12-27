@@ -6,6 +6,7 @@ use App\Models\Cegadat;
 use App\Models\Megrendeles;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Facades\Storage;
 use Mail;
 use PDF;
 
@@ -140,21 +141,22 @@ class MailController extends Controller
 
         // PDF (újra)generálás
         try {
-            $pdf = PDF::loadView('mail', $data)->setOptions([
-                'defaultFont' => 'DejaVu Sans',
-                'isRemoteEnabled' => true,
-                'isHtml5ParserEnabled' => true,
-                'chroot' => public_path(),
-            ]);
-
-            $szolgaltatasId = $elsoMunka?->szolgaltatas_id ?? 0;
-            $pdfFileName = ($megrendeles->ugyfel->id ?? 0)
+            $pdfFilePath = storage_path('app/public/'.($megrendeles->ugyfel->id ?? 0)
                 .'_'.($megrendeles->ugyfel->nev ?? 'ismeretlen')
-                .'_'.$szolgaltatasId
-                .'_'.$megrendeles->id.'.pdf';
+                .'_'.($elsoMunka?->szolgaltatas_id ?? 0)
+                .'_'.$megrendeles->id.'.pdf');
 
-            $pdfFilePath = storage_path('app/public/'.$pdfFileName);
-            $pdf->save($pdfFilePath);
+            // Külön tárolt aláírás nélkül (régi megrendelés) a meglévő, aláírt PDF-et küldjük,
+            // mert újragenerálva elveszne róla az aláírás
+            if (Storage::exists(Megrendeles::alairasUtvonal($megrendeles->id)) || ! is_file($pdfFilePath)) {
+                PDF::loadView('mail', $data)->setOptions([
+                    'defaultFont' => 'DejaVu Sans',
+                    'isRemoteEnabled' => true,
+                    'isHtml5ParserEnabled' => true,
+                    'chroot' => public_path(),
+                ])->save($pdfFilePath);
+            }
+            $pdfTartalom = file_get_contents($pdfFilePath);
 
             $megrendeles->pdf_eleresi_ut = $pdfFilePath;
             $megrendeles->save();
@@ -166,12 +168,12 @@ class MailController extends Controller
 
         // Email küldés
         try {
-            Mail::send('mail', $data, function ($message) use ($data, $pdf, $megrendeles) {
+            Mail::send('mail', $data, function ($message) use ($data, $pdfTartalom, $megrendeles) {
                 $fname = ($megrendeles->ugyfel->id ?? 0)
                     .'_'.($megrendeles->ugyfel->nev ?? 'ismeretlen').'.pdf';
                 $message->to($data['email'])
                     ->subject($data['title'])
-                    ->attachData($pdf->output(), $fname);
+                    ->attachData($pdfTartalom, $fname);
             });
         } catch (\Throwable $e) {
             Log::error('Email újraküldési hiba (resendMail #'.$megrendeles->id.'): '.$e->getMessage());

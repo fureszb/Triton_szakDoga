@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Megrendeles;
+use App\Models\Szamla;
 use Stripe\Checkout\Session as StripeSession;
 use Stripe\Stripe;
 use Stripe\Webhook;
@@ -25,16 +26,15 @@ class StripeService
     /**
      * Stripe Checkout Session létrehozása.
      *
-     * @param  float  $bruttoOsszeg  A Szamla.brutto_osszeg értéke (HUF)
      * @return string  Stripe checkout URL
      */
     public function createCheckoutSession(
         Megrendeles $megrendeles,
-        float $bruttoOsszeg,
+        Szamla $szamla,
         string $successUrl,
         string $cancelUrl
     ): string {
-        $osszegFiller = (int) round($bruttoOsszeg * 100); // HUF fillérben
+        $osszegFiller = self::fillerben((float) $szamla->brutto_osszeg);
 
         $session = StripeSession::create([
             'payment_method_types' => ['card'],
@@ -55,11 +55,18 @@ class StripeService
             'cancel_url' => $cancelUrl,
             'metadata' => [
                 'megrendeles_id' => $megrendeles->id,
+                'szamla_id' => $szamla->szamla_id,
             ],
             'customer_email' => $megrendeles->ugyfel?->email ?? null,
         ]);
 
         return $session->url;
+    }
+
+    /** A Stripe a forintot is fillérben várja */
+    public static function fillerben(float $osszeg): int
+    {
+        return (int) round($osszeg * 100);
     }
 
     /**
@@ -68,11 +75,13 @@ class StripeService
      */
     public function constructWebhookEvent(string $payload, string $sigHeader): \Stripe\Event
     {
-        return Webhook::constructEvent(
-            $payload,
-            $sigHeader,
-            config('services.stripe.webhook_secret')
-        );
+        // Üres titokkal bárki érvényes aláírást tudna készíteni
+        $secret = (string) config('services.stripe.webhook_secret');
+        if (! str_starts_with($secret, 'whsec_')) {
+            throw new \RuntimeException('A STRIPE_WEBHOOK_SECRET nincs beállítva.');
+        }
+
+        return Webhook::constructEvent($payload, $sigHeader, $secret);
     }
 
     /** Checkout Session lekérése session_id alapján */

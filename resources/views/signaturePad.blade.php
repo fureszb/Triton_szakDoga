@@ -26,4 +26,4 @@
 
 <link rel="stylesheet" href="{{ asset('css/signature-pad.css') }}">
 <script src="{{ asset('js/signature_pad.umd.js') }}"></script>
-<script src="{{ asset('js/app.js') }}"></script>
+<script src="{{ asset('js/app.js') }}?v={{ filemtime(public_path('js/app.js')) }}"></script>

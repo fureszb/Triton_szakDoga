@@ -64,6 +64,12 @@ class Megrendeles extends Model
         });
     }
 
+    /** Az ügyfél aláírásának helye a (nem nyilvános) storage/app alatt */
+    public static function alairasUtvonal(int $id): string
+    {
+        return "alairasok/{$id}.png";
+    }
+
     // ─── Számlázás & fizetés kapcsolatok ──────────────────────────────────────
 
     /** A megrendeléshez tartozó számla (1:1) */

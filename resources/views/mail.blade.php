@@ -369,9 +369,9 @@
                 <td>
                     <div class="sign-lbl">Megrendelő aláírása</div>
                     @php
-                        $ugPath = public_path('alaIrasokUgyfel/alairas.png');
-                        $ugB64  = file_exists($ugPath)
-                            ? 'data:image/png;base64,' . base64_encode(file_get_contents($ugPath))
+                        $ugPath = \App\Models\Megrendeles::alairasUtvonal($megrendeles->id);
+                        $ugB64  = \Illuminate\Support\Facades\Storage::exists($ugPath)
+                            ? 'data:image/png;base64,' . base64_encode(\Illuminate\Support\Facades\Storage::get($ugPath))
                             : null;
                     @endphp
                     <div class="sign-box">

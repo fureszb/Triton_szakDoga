@@ -437,7 +437,9 @@
     $fizetetlenMegr = $megrendelesek->filter(fn($mr) => !$mr->Fizetve && $mr->Vegosszeg)->count();
 @endphp
 
-@if (session('info'))
+@if (session('error'))
+    <div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i> {{ session('error') }}</div>
+@elseif (session('info'))
     <div class="alert alert-warning"><i class="fas fa-info-circle"></i> {{ session('info') }}</div>
 @elseif (session('success'))
     <div class="alert alert-success"><i class="fas fa-check-circle"></i> {{ session('success') }}</div>
