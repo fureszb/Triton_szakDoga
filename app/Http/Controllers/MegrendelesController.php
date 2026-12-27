@@ -13,7 +13,6 @@ use App\Models\Varos;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Storage;
 
 class MegrendelesController extends Controller
@@ -90,20 +89,18 @@ class MegrendelesController extends Controller
     {
         $megrendeles = Megrendeles::findOrFail($id);
 
-        $munkaIDs = Munka::where('megrendeles_id', $megrendeles->id)->pluck('id');
-
-        foreach ($munkaIDs as $munkaID) {
-            FelhasznaltAnyag::where('munka_id', $munkaID)->delete();
+        if ($megrendeles->vanBizonylata()) {
+            return redirect()->route('megrendeles.index')
+                ->with('error', 'A megrendelés nem törölhető, mert számla vagy fizetés tartozik hozzá.');
         }
 
-        Munka::where('megrendeles_id', $megrendeles->id)->delete();
-        $megrendeles->delete();
+        $megrendeles->torlesKapcsolatokkal();
         Storage::delete(Megrendeles::alairasUtvonal($megrendeles->id));
 
         return redirect()->route('megrendeles.index')->with('success', 'Megrendelés sikeresen törölve');
     }
 
-    public function store(Request $request)
+    public function store(Request $request, MailController $level)
     {
         $request->validate([
             'megrendeles_nev' => 'required',
@@ -154,12 +151,6 @@ class MegrendelesController extends Controller
             Storage::put(Megrendeles::alairasUtvonal($megrendeles->id), $this->alairasKep($request->input('alairas')));
         }
 
-        $ugyfel = Ugyfel::find($request->ugyfel_id);
-        Session::put('ugyfelData', [
-            'ugyfel_id' => $ugyfel->id,
-            'nev' => $ugyfel->nev,
-        ]);
-
         $munka = new Munka([
             'megrendeles_id' => $megrendeles->id,
             'szerelo_id' => $request->szerelo_id,
@@ -169,13 +160,6 @@ class MegrendelesController extends Controller
             'munkabefejezes_idopontja' => $request->munkabefejezes_idopontja,
         ]);
         $munka->save();
-
-        $szerelo = Szerelo::find($request->szerelo_id);
-        Session::put('szereloData', [
-            'szerelo_id' => $szerelo->id,
-            'nev' => $szerelo->nev,
-            'szolgaltatas_id' => $request->szolgaltatas_id,
-        ]);
 
         $anyagok = $request->input('anyag_id');
         $mennyisegek = $request->input('mennyiseg');
@@ -192,7 +176,7 @@ class MegrendelesController extends Controller
             }
         }
 
-        return redirect('/send-mail')->with('success', 'Az email sikeresen el lett küldve!');
+        return $level->ujMegrendelesLevele($megrendeles);
     }
 
     public function update(Request $request, $id)

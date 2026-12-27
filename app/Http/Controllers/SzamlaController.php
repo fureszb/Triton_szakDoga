@@ -341,7 +341,36 @@ class SzamlaController extends Controller
             return back()->with('error', 'Ez a számla már stornózva van.');
         }
 
-        DB::transaction(function () use ($szamla) {
+        if ($szamla->billingo_id && ! $this->billingo->isConfigured()) {
+            return back()->with('error', 'A számla Billingóban is ki van állítva, de a Billingo API nincs konfigurálva, ezért nem stornózható.');
+        }
+
+        try {
+            $stornozva = $this->stornoVegrehajtasa($szamla);
+        } catch (\Throwable $e) {
+            Log::error('Stornó hiba (#'.$szamla->szamla_id.'): '.$e->getMessage());
+
+            return back()->with('error', 'A stornózás nem sikerült, a számla változatlan maradt: '.$e->getMessage());
+        }
+
+        if (! $stornozva) {
+            return back()->with('error', 'Ez a számla már stornózva van.');
+        }
+
+        $szamla->megrendeles->load('tobbSzamla')->frissitStatusz();
+
+        return back()->with('success', 'Stornó számla sikeresen kiállítva.');
+    }
+
+    /** @return bool hamis, ha közben más már stornózta */
+    private function stornoVegrehajtasa(Szamla $szamla): bool
+    {
+        return DB::transaction(function () use ($szamla) {
+            $regiStatusz = Szamla::whereKey($szamla->szamla_id)->lockForUpdate()->value('statusz');
+            if ($regiStatusz === 'stornozva') {
+                return false;
+            }
+
             $szamla->load('tetelek');
             $szamla->update(['statusz' => 'stornozva']);
 
@@ -384,14 +413,18 @@ class SzamlaController extends Controller
             FizetesAuditLog::naplo(
                 $szamla->szamla_id,
                 'storno_kiallitva',
-                ['regi' => ['statusz' => 'fizetve'], 'uj' => ['statusz' => 'stornozva', 'storno_id' => $storno->szamla_id]],
+                ['regi' => ['statusz' => $regiStatusz], 'uj' => ['statusz' => 'stornozva', 'storno_id' => $storno->szamla_id]],
                 megrendelesId: $szamla->megrendeles_id
             );
+
+            // Utolsó lépés: ha a Billingo elutasítja, a helyi változások is visszavonódnak
+            if ($szamla->billingo_id) {
+                $adatok = $this->billingo->cancelInvoice($szamla->billingo_id);
+                $storno->update(['billingo_id' => $adatok['id'], 'billingo_szam' => $adatok['invoice_number']]);
+            }
+
+            return true;
         });
-
-        $szamla->megrendeles->load('tobbSzamla')->frissitStatusz();
-
-        return back()->with('success', 'Stornó számla sikeresen kiállítva.');
     }
 
     // ─── Billingo kiállítás ────────────────────────────────────────────────────

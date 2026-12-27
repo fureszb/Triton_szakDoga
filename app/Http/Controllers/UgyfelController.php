@@ -2,9 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\FelhasznaltAnyag;
+use App\Models\Fizetes;
 use App\Models\Megrendeles;
-use App\Models\Munka;
 use App\Models\Szamla;
 use App\Models\Ugyfel;
 use App\Models\User;
@@ -12,6 +11,7 @@ use App\Models\Varos;
 use App\Notifications\FiokLetrehozvaNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
@@ -164,21 +164,20 @@ class UgyfelController extends Controller
     {
         $ugyfel = Ugyfel::findOrFail($id);
 
-        $megrendelesIDs = $ugyfel->megrendelesek()->pluck('id');
+        $megrendelesek = $ugyfel->megrendelesek;
 
-        foreach ($megrendelesIDs as $megrendelesID) {
-            $munkaIDs = Munka::where('megrendeles_id', $megrendelesID)->pluck('id');
-
-            foreach ($munkaIDs as $munkaID) {
-                FelhasznaltAnyag::where('munka_id', $munkaID)->delete();
-            }
-
-            Munka::where('megrendeles_id', $megrendelesID)->delete();
-            Megrendeles::where('id', $megrendelesID)->delete();
-            Storage::delete(Megrendeles::alairasUtvonal($megrendelesID));
+        if ($megrendelesek->contains(fn ($m) => $m->vanBizonylata())
+            || Szamla::withTrashed()->where('ugyfel_id', $ugyfel->id)->exists()
+            || Fizetes::where('ugyfel_id', $ugyfel->id)->exists()) {
+            return redirect()->route('ugyfel.index')
+                ->with('error', 'Az ügyfél nem törölhető, mert számla vagy fizetés tartozik hozzá.');
         }
 
-        $ugyfel->delete();
+        DB::transaction(function () use ($ugyfel, $megrendelesek) {
+            $megrendelesek->each->torlesKapcsolatokkal();
+            $ugyfel->delete();
+        });
+        Storage::delete($megrendelesek->map(fn ($m) => Megrendeles::alairasUtvonal($m->id))->all());
 
         return redirect()->route('ugyfel.index')->with('success', 'Ügyfél sikeresen törölve');
     }

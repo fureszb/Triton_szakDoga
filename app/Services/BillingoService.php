@@ -118,6 +118,28 @@ class BillingoService
         ];
     }
 
+    /**
+     * Kiállított Billingo-számla érvénytelenítése.
+     *
+     * @return array{id: ?int, invoice_number: ?string} a Billingo által készített stornó számla
+     *
+     * @throws \RuntimeException
+     */
+    public function cancelInvoice(int $invoiceId): array
+    {
+        $response = Http::withHeaders([
+            'X-API-KEY' => $this->apiKey,
+            'Accept' => 'application/json',
+        ])->post("{$this->baseUrl}/documents/{$invoiceId}/cancel", ['cancellation_reason' => 'Stornó']);
+
+        if (! $response->successful()) {
+            Log::error('Billingo stornó hiba', ['billingo_id' => $invoiceId, 'status' => $response->status(), 'body' => $response->body()]);
+            throw new \RuntimeException('HTTP '.$response->status());
+        }
+
+        return ['id' => $response->json('id'), 'invoice_number' => $response->json('invoice_number')];
+    }
+
     /** Billingo számla PDF URL lekérése */
     public function getInvoicePdfUrl(?int $invoiceId): ?string
     {

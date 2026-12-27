@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class Megrendeles extends Model
 {
@@ -61,6 +62,23 @@ class Megrendeles extends Model
     public static function alairasUtvonal(int $id): string
     {
         return "alairasok/{$id}.png";
+    }
+
+    /** Számlázott vagy fizetett megrendelés nem törölhető (a bizonylatokat meg kell őrizni) */
+    public function vanBizonylata(): bool
+    {
+        return $this->osszesSzamla()->withTrashed()->exists() || $this->fizetesek()->exists();
+    }
+
+    /** Törlés a munkákkal együtt; hiba esetén semmi sem törlődik. Az aláírásfájlt a hívó törli utána. */
+    public function torlesKapcsolatokkal(): void
+    {
+        DB::transaction(function () {
+            $munkaIds = $this->munkak()->pluck('id');
+            FelhasznaltAnyag::whereIn('munka_id', $munkaIds)->delete();
+            Munka::whereIn('id', $munkaIds)->delete();
+            $this->delete();
+        });
     }
 
     // ─── Számlázás & fizetés kapcsolatok ──────────────────────────────────────

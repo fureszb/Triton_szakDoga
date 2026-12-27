@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Szamla;
 use App\Models\Ugyfel;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -117,8 +119,16 @@ class UserController extends Controller
     {
         $user = User::findOrFail($id);
 
-        Ugyfel::where('user_id', $user->id)->delete();
-        $user->delete();
+        if ($user->ugyfel && ($user->ugyfel->megrendelesek()->exists()
+            || Szamla::withTrashed()->where('ugyfel_id', $user->ugyfel->id)->exists())) {
+            return redirect()->route('users.index')
+                ->with('error', 'A felhasználó nem törölhető, mert az ügyfeléhez megrendelés vagy számla tartozik.');
+        }
+
+        DB::transaction(function () use ($user) {
+            Ugyfel::where('user_id', $user->id)->delete();
+            $user->delete();
+        });
 
         return redirect()->route('users.index')->with('success', 'Felhasználó és kapcsolódó ügyfelek sikeresen törölve.');
     }

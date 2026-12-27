@@ -293,7 +293,7 @@ class BiztonsagiJavitasokTest extends TestCase
             $this->post('/megrendeles', $adatok + ['alairas' => $hibas])->assertSessionHasErrors('alairas');
         }
 
-        $this->post('/megrendeles', $adatok + ['alairas' => 'data:image/png;base64,'.self::PNG])->assertRedirect('/send-mail');
+        $this->post('/megrendeles', $adatok + ['alairas' => 'data:image/png;base64,'.self::PNG])->assertRedirect(route('megrendeles.index'))->assertSessionHas('success');
         $alairt = Megrendeles::where('megrendeles_nev', 'Aláírt')->sole();
         Storage::assertExists(Megrendeles::alairasUtvonal($alairt->id));
 
@@ -384,5 +384,104 @@ class BiztonsagiJavitasokTest extends TestCase
 
         $this->actingAs($ugyfel->user)->get("/megrendeles/{$megrendeles->id}/fizet")->assertOk();
         $this->get('/megrendeles/'.$this->megrendeles($this->ugyfel('Idegen Béla'))->id.'/fizet/megsem')->assertForbidden();
+    }
+
+    /** @test */
+    public function storno_a_billingoban_is_ervenytelenit_es_hibanal_semmi_sem_valtozik(): void
+    {
+        config(['services.billingo.api_key' => 'teszt', 'services.billingo.block_id' => '1']);
+        $this->app->forgetInstance(BillingoService::class);
+        Http::fake(['*/documents/77/cancel' => Http::sequence()
+            ->push(['error' => ['message' => 'hiba']], 422)
+            ->push(['id' => 78, 'invoice_number' => 'T-78'])]);
+        $szamla = $this->szamla($this->megrendeles($this->ugyfel()));
+        $szamla->update(['billingo_id' => 77, 'billingo_szam' => 'T-77']);
+        $this->actingAs($this->user('Admin'));
+
+        $this->post("/szamlak/{$szamla->szamla_id}/storno")->assertSessionHas('error');
+        $this->assertSame('fuggoben', $szamla->fresh()->statusz);
+        $this->assertSame(1, Szamla::count());
+
+        $this->post("/szamlak/{$szamla->szamla_id}/storno")->assertSessionHas('success');
+        $this->assertSame('stornozva', $szamla->fresh()->statusz);
+        $this->assertSame('T-78', Szamla::where('szamla_tipus', 'storno')->sole()->billingo_szam);
+
+        $this->post("/szamlak/{$szamla->szamla_id}/storno")->assertSessionHas('error');
+        Http::assertSentCount(2);
+    }
+
+    /** @test */
+    public function billingos_szamla_nem_stornozhato_billingo_kapcsolat_nelkul(): void
+    {
+        $szamla = $this->szamla($this->megrendeles($this->ugyfel()));
+        $szamla->update(['billingo_id' => 77]);
+
+        $this->actingAs($this->user('Admin'))->post("/szamlak/{$szamla->szamla_id}/storno")->assertSessionHas('error');
+        $this->assertSame('fuggoben', $szamla->fresh()->statusz);
+    }
+
+    // ─── Törlések ─────────────────────────────────────────────────────────────
+
+    /** @test */
+    public function szamlazott_megrendeles_es_ugyfel_torlese_semmit_sem_torol(): void
+    {
+        $ugyfel = $this->ugyfel();
+        $szamlazatlan = $this->munka($this->megrendeles($ugyfel));
+        $megrendeles = $this->megrendeles($ugyfel);
+        $munka = $this->munka($megrendeles);
+        $this->szamla($megrendeles)->delete(); // a puhán törölt számla is számít
+        $this->actingAs($this->user('Admin'));
+
+        $this->delete("/megrendeles/{$megrendeles->id}")->assertSessionHas('error');
+        $this->delete("/ugyfel/{$ugyfel->id}")->assertSessionHas('error');
+        $this->delete("/users/{$ugyfel->user_id}")->assertSessionHas('error');
+
+        $this->assertNotNull($munka->fresh());
+        $this->assertNotNull($szamlazatlan->fresh());
+        $this->assertNotNull($ugyfel->fresh()?->user);
+    }
+
+    /** @test */
+    public function szamla_nelkuli_ugyfel_es_felhasznalo_torolheto(): void
+    {
+        $ugyfel = $this->ugyfel();
+        $munka = $this->munka($this->megrendeles($ugyfel));
+        $alairas = Megrendeles::alairasUtvonal($munka->megrendeles_id);
+        Storage::put($alairas, 'x');
+        $masik = $this->ugyfel('Nagy Béla');
+        $this->actingAs($this->user('Admin'));
+
+        $this->delete("/ugyfel/{$ugyfel->id}")->assertSessionHas('success');
+        $this->delete("/users/{$masik->user_id}")->assertSessionHas('success');
+
+        $this->assertNull($ugyfel->fresh());
+        $this->assertNull($munka->fresh());
+        $this->assertNull($masik->fresh());
+        Storage::assertMissing($alairas);
+    }
+
+    // ─── Szerződéslevél ───────────────────────────────────────────────────────
+
+    /** @test */
+    public function szerzodeslevel_a_megadott_megrendeles_ugyfelehez_megy(): void
+    {
+        Mail::swap(new \Illuminate\Mail\MailManager($this->app));
+        config(['mail.default' => 'array']);
+        $ugyfel = $this->ugyfel();
+        $megrendeles = $this->megrendeles($ugyfel);
+        $this->munka($megrendeles);
+        $kesobbi = $this->megrendeles($this->ugyfel('Idegen Béla'));
+        $kesobbi->forceFill(['created_at' => now()->addHour()])->save();
+
+        $this->app->make(\App\Http\Controllers\MailController::class)->ujMegrendelesLevele($megrendeles);
+
+        $levelek = Mail::mailer('array')->getSymfonyTransport()->messages();
+        $this->assertCount(1, $levelek);
+        $level = $levelek->first()->getOriginalMessage();
+        $this->assertSame($ugyfel->email, $level->getTo()[0]->getAddress());
+        $this->assertCount(1, $level->getAttachments());
+
+        $this->actingAs($this->user('Admin'))->get('/send-mail')->assertNotFound();
+        $this->get('/preview-pdf')->assertOk();
     }
 }

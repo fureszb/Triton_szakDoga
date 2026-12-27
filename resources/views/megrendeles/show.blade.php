@@ -596,6 +596,13 @@ const HA_STATUS_URL = '{{ route('ha.status', $megrendeles->id) }}';
 const HA_TEST_URL   = '{{ route('ha.test',   $megrendeles->id) }}';
 const HA_CSRF       = '{{ csrf_token() }}';
 
+// A Home Assistantból érkező szöveg idegen adat: HTML-ként sosem értelmezhető
+function haEsc(szoveg) {
+    const elem = document.createElement('span');
+    elem.textContent = szoveg ?? '';
+    return elem.innerHTML;
+}
+
 function haFrissit() {
     const icon    = document.getElementById('ha-frissit-icon');
     const loading = document.getElementById('ha-loading');
@@ -613,7 +620,7 @@ function haFrissit() {
             loading.style.display = 'none';
             icon.classList.remove('fa-spin');
             if (! data.ok) {
-                hibaDob.innerHTML = '<i class="fas fa-exclamation-circle" style="margin-right:6px;"></i>' + data.hiba;
+                hibaDob.innerHTML = '<i class="fas fa-exclamation-circle" style="margin-right:6px;"></i>' + haEsc(data.hiba);
                 hibaDob.style.display = 'block';
                 return;
             }
@@ -630,11 +637,11 @@ function haFrissit() {
                     ? '#dc2626' : (e.allapot === 'on' ? '#16a34a' : '#334155');
                 html += `<tr style="background:${bg};border-bottom:1px solid #f1f5f9;">
                     <td style="padding:8px 10px;">
-                        <div style="font-weight:600;color:#1e293b;">${e.baratnevu ?? e.entity_id}</div>
-                        <div style="font-size:10.5px;color:#94a3b8;">${e.entity_id}</div>
+                        <div style="font-weight:600;color:#1e293b;">${haEsc(e.baratnevu ?? e.entity_id)}</div>
+                        <div style="font-size:10.5px;color:#94a3b8;">${haEsc(e.entity_id)}</div>
                     </td>
-                    <td style="padding:8px 10px;font-weight:700;color:${stColor};">${e.allapot}</td>
-                    <td style="padding:8px 10px;color:#64748b;">${e.utolso_valtozas}</td>
+                    <td style="padding:8px 10px;font-weight:700;color:${stColor};">${haEsc(e.allapot)}</td>
+                    <td style="padding:8px 10px;color:#64748b;">${haEsc(e.utolso_valtozas)}</td>
                 </tr>`;
             });
             html += '</tbody></table>';
@@ -644,7 +651,7 @@ function haFrissit() {
         .catch(err => {
             loading.style.display = 'none';
             icon.classList.remove('fa-spin');
-            hibaDob.innerHTML = '<i class="fas fa-exclamation-circle" style="margin-right:6px;"></i>Hálózati hiba: ' + err.message;
+            hibaDob.innerHTML = '<i class="fas fa-exclamation-circle" style="margin-right:6px;"></i>Hálózati hiba: ' + haEsc(err.message);
             hibaDob.style.display = 'block';
         });
 }

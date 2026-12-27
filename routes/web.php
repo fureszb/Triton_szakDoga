@@ -82,7 +82,6 @@ Route::middleware('auth')->group(function () {
         Route::get('/admin/szerviz', [\App\Http\Controllers\SzervizBejelentesController::class, 'adminIndex'])->name('szerviz.admin');
         Route::patch('/admin/szerviz/{id}', [\App\Http\Controllers\SzervizBejelentesController::class, 'adminUpdate'])->name('szerviz.admin.update');
 
-        Route::get('/send-mail', [MailController::class, 'sendMailWithPdf']);
         Route::get('/preview-pdf', [MailController::class, 'previewPdf']);
         Route::get('/signaturepad', [SignaturePadController::class, 'index'])->name('signaturepad');
 
