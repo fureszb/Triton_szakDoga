@@ -1,18 +1,4 @@
-# ── TRITON SECURITY – REST parancsok a Laravel alkalmazás felé ─────────────────
-# Aláírt webhook küldése: service: triton_laravel.webhook (custom_components/triton_laravel)
-
-# Szervizbejelentés küldése a TRITON webalkalmazásnak
-triton_szerviz_bejelentes:
-  url: !secret triton_laravel_url
-  method: POST
-  headers:
-    Content-Type: application/json
-    X-Triton-Source: homeassistant
-  payload: >
-    {
-      "megrendeles_id": "{{ megrendeles_id }}",
-      "cim": "{{ cim }}",
-      "leiras": "{{ leiras }}",
-      "prioritas": "{{ prioritas | default('normal') }}"
-    }
-  content_type: "application/json"
+# ── TRITON SECURITY – REST parancsok ───────────────────────────────────────────
+# A Laravel felé menő hívásokhoz aláírás kell, ezért azokat a triton_laravel komponens küldi:
+#   triton_laravel.webhook            – esemény
+#   triton_laravel.szerviz_bejelentes – szervizbejelentés

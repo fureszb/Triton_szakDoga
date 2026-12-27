@@ -12,7 +12,7 @@ use App\Models\User;
 use App\Models\Varos;
 use App\Services\EsemenyLogService;
 use App\Services\HomeAssistantService;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
@@ -39,7 +39,7 @@ use Tests\TestCase;
  */
 class TritonNagyTesztTest extends TestCase
 {
-    use DatabaseTransactions;
+    use RefreshDatabase;
 
     // ─────────────────────────────────────────────────────────────────────
     //  SEGÉD – tesztfelhasználók létrehozása
@@ -956,6 +956,38 @@ class TritonNagyTesztTest extends TestCase
         $megrendeles->update(['ha_webhook_secret' => null]);
         $this->getJson($url, ['X-HA-Signature-256' => 'sha256='.hash_hmac('sha256', "GET {$url}", '')])->assertStatus(403);
         $this->getJson('/api/megrendeles/999999999/ha-summary')->assertStatus(403);
+    }
+
+    /** @test */
+    public function ha_szervizbejelentes_csak_alairva_rogzul(): void
+    {
+        $ugyfel      = $this->makeTestUgyfel();
+        $megrendeles = $this->makeMegrendeles([
+            'megrendeles_nev'   => 'HA Szerviz Teszt',
+            'ugyfel_id'         => $ugyfel->id,
+            'varos_id'          => $this->getOrCreateVaros()->id,
+            'utca_hazszam'      => 'Szerviz u. 1.',
+            'statusz'           => 'Folyamatban',
+            'ha_webhook_secret' => 'szerviz_secret',
+        ]);
+
+        $kuldes = fn (array $adat, string $titok) => $this->postJson(
+            "/webhooks/ha/{$megrendeles->id}/szerviz",
+            $adat,
+            ['X-HA-Signature-256' => 'sha256='.hash_hmac('sha256', json_encode($adat), $titok)]
+        );
+        $adat = ['cim' => 'Kamera hiba', 'leiras' => 'Nincs kép', 'prioritas' => 'surgos'];
+
+        $kuldes($adat, 'rossz_titok')->assertStatus(403);
+        $kuldes(['cim' => 'Hiányos'], 'szerviz_secret')->assertStatus(422);
+        $this->assertSame(0, SzervizBejelentes::where('megrendeles_id', $megrendeles->id)->count());
+
+        $kuldes($adat, 'szerviz_secret')->assertCreated();
+        $this->assertDatabaseHas('szerviz_bejelentesek', $adat + [
+            'megrendeles_id' => $megrendeles->id,
+            'ugyfel_id'      => $ugyfel->id,
+            'statusz'        => 'bekulve',
+        ]);
     }
 
     /** @test */

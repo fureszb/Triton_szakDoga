@@ -20,12 +20,11 @@ triton_szerviz_kuldese:
         select:
           options: [normal, surgos]
   sequence:
-    - service: rest_command.triton_szerviz_bejelentes
+    - service: triton_laravel.szerviz_bejelentes
       data:
-        megrendeles_id: !secret triton_megrendeles_id
         cim: "{{ cim }}"
         leiras: "{{ leiras }}"
-        prioritas: "{{ prioritas }}"
+        prioritas: "{{ prioritas | default('normal') }}"
 
 # Minden TRITON szenzor frissítése
 triton_frissites:

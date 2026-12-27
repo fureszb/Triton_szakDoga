@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Megrendeles;
+use App\Models\SzervizBejelentes;
 use App\Services\EsemenyLogService;
 use App\Services\HomeAssistantService;
+use Illuminate\Support\Facades\Validator;
 
 class HaController extends Controller
 {
@@ -158,6 +160,37 @@ class HaController extends Controller
                 : ($eredmeny['hiba'] ?? 'Kapcsolat sikertelen.'),
             'version' => $eredmeny['version'] ?? null,
         ]);
+    }
+
+    /**
+     * Szervizbejelentés a Home Assistantból (triton_laravel.szerviz_bejelentes szolgáltatás).
+     * HMAC-SHA256 védelem: X-HA-Signature-256 = a kérés törzsének aláírása, mint a webhooknál.
+     */
+    public function szervizBejelentes(\Illuminate\Http\Request $request, int $id)
+    {
+        $megrendeles = Megrendeles::find($id);
+
+        if (! $megrendeles?->ha_webhook_secret || ! HomeAssistantService::verifyWebhookSignature(
+            $request->getContent(),
+            $request->header('X-HA-Signature-256', ''),
+            $megrendeles->ha_webhook_secret
+        )) {
+            return response()->json(['hiba' => 'Érvénytelen signature.'], 403);
+        }
+
+        $validator = Validator::make($request->json()->all(), [
+            'cim'       => 'required|string|max:255',
+            'leiras'    => 'required|string|max:3000',
+            'prioritas' => 'required|in:normal,surgos',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['hiba' => $validator->errors()->first()], 422);
+        }
+
+        $bejelentes = SzervizBejelentes::bekuld($megrendeles, $validator->validated(), 'home_assistant');
+
+        return response()->json(['ok' => true, 'bejelentes_id' => $bejelentes->id], 201);
     }
 
     /**

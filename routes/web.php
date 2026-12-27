@@ -183,6 +183,8 @@ require __DIR__.'/auth.php';
 // A CSRF kizárás: app/Http/Middleware/VerifyCsrfToken.php $except tömbben
 Route::post('/webhooks/ha/{id}', [\App\Http\Controllers\HaController::class, 'webhook'])
     ->name('ha.webhook');
+Route::post('/webhooks/ha/{id}/szerviz', [\App\Http\Controllers\HaController::class, 'szervizBejelentes'])
+    ->name('ha.szerviz');
 
 // ── HA szenzor API – a custom_components/triton_laravel/sensor.py hívja ────────
 Route::get('/api/megrendeles/{id}/ha-summary', [\App\Http\Controllers\HaController::class, 'summary'])

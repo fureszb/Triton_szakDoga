@@ -15,8 +15,9 @@ Létrehozott szenzorok:
   sensor.triton_utolso_szinkron       – utolsó sikeres szinkronizáció időpontja
   sensor.triton_eszkozok_online       – online entitások száma
 
-Létrehozott szolgáltatás:
+Létrehozott szolgáltatások:
   triton_laravel.webhook              – aláírt esemény küldése a Laravelnek
+  triton_laravel.szerviz_bejelentes   – aláírt szervizbejelentés küldése
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import CONF_URL, CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
@@ -65,6 +67,12 @@ SERVICE_WEBHOOK_SCHEMA = vol.Schema({
     vol.Required("state"): cv.string,
     vol.Optional("attributes", default={}): dict,
 })
+SERVICE_SZERVIZ = "szerviz_bejelentes"
+SERVICE_SZERVIZ_SCHEMA = vol.Schema({
+    vol.Required("cim"): cv.string,
+    vol.Required("leiras"): cv.string,
+    vol.Optional("prioritas", default="normal"): vol.In(["normal", "surgos"]),
+})
 
 
 def setup_platform(
@@ -83,6 +91,13 @@ def setup_platform(
         data.send_webhook(dict(call.data))
 
     hass.services.register(DOMAIN, SERVICE_WEBHOOK, webhook_kuldese, schema=SERVICE_WEBHOOK_SCHEMA)
+
+    def szerviz_kuldese(call: ServiceCall) -> None:
+        # Kézi bejelentésnél a felhasználónak látnia kell, ha nem ment el
+        if not data.send_webhook(dict(call.data), "/szerviz"):
+            raise HomeAssistantError("A szervizbejelentést nem sikerült elküldeni, a részletek a naplóban.")
+
+    hass.services.register(DOMAIN, SERVICE_SZERVIZ, szerviz_kuldese, schema=SERVICE_SZERVIZ_SCHEMA)
 
     add_entities([
         TritonMegrendelesStatuszSensor(data),
@@ -109,12 +124,12 @@ class TritonLaravelData:
         """HMAC-SHA256 aláírás az X-HA-Signature-256 fejléchez."""
         return "sha256=" + hmac.new(self._webhook_secret.encode(), message, hashlib.sha256).hexdigest()
 
-    def send_webhook(self, payload: dict[str, Any]) -> None:
-        """Esemény küldése a Laravelnek – pontosan az elküldött bájtokat írja alá."""
+    def send_webhook(self, payload: dict[str, Any], suffix: str = "") -> bool:
+        """Küldés a Laravelnek – pontosan az elküldött bájtokat írja alá. Igaz, ha elfogadta."""
         body = json.dumps(payload, default=str).encode()
         try:
             resp = requests.post(
-                f"{self._base_url}/webhooks/ha/{self._megrendeles_id}",
+                f"{self._base_url}/webhooks/ha/{self._megrendeles_id}{suffix}",
                 data=body,
                 headers={
                     "Content-Type": "application/json",
@@ -124,8 +139,10 @@ class TritonLaravelData:
             )
             if not resp.ok:
                 _LOGGER.error("TRITON webhook elutasítva: HTTP %s", resp.status_code)
+            return resp.ok
         except requests.RequestException as err:
             _LOGGER.error("TRITON webhook küldése sikertelen: %s", err)
+            return False
 
     def update(self) -> None:
         """Szinkron lekérés – HA ütemezi a scan_interval alapján."""
