@@ -74,6 +74,6 @@ class AnyagController extends Controller
         $anyag->mertekegyseg = $request->mertekegyseg;
         $anyag->save();
 
-        return redirect()->route('ugyfel.index')->with('success', 'Anyag sikeresen létrehozva!');
+        return redirect()->route('anyagok.index')->with('success', 'Anyag sikeresen létrehozva!');
     }
 }

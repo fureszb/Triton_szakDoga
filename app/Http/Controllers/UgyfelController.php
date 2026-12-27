@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class UgyfelController extends Controller
 {
@@ -49,11 +50,11 @@ class UgyfelController extends Controller
     {
         $request->validate([
             'nev' => ['required', 'regex:/^[\p{L} -]+$/u', 'min:3'],
-            'email' => ['required', 'regex:/^\S+@\S+\.\S+$/', 'min:3', 'email', 'unique:users'],
+            'email' => ['required', 'regex:/^\S+@\S+\.\S+$/', 'min:3', 'email', 'unique:users', 'unique:ugyfel'],
             'telefon' => ['required', 'regex:/^(\+36|06)?[0-9]{9}$/'],
-            'szamnev' => ['required', 'regex:/^[A-Za-záéíóöőúüűÁÉÍÓÖŐÚÜŰ\s]{3,}$/'],
+            'szamnev' => ['required', 'string', 'min:3', 'max:255'],
             'szamcim' => ['required', 'min:3'],
-            'adoszam' => ['nullable', 'between:8,11'],
+            'adoszam' => ['nullable', Ugyfel::ADOSZAM_SZABALY],
             'varos_id' => ['required', 'exists:varos,id'],
         ], [
             'nev.required' => 'A név megadása kötelező.',
@@ -65,6 +66,8 @@ class UgyfelController extends Controller
             'telefon.required' => 'A telefonszám megadása kötelező.',
             'telefon.regex' => 'A telefonszám formátuma érvénytelen.',
             'szamnev.required' => 'A számlázási név megadása kötelező.',
+            'szamnev.min' => 'A számlázási név legalább 3 karakter.',
+            'adoszam.regex' => Ugyfel::ADOSZAM_HIBA,
             'szamcim.required' => 'A számlázási cím megadása kötelező.',
             'szamcim.min' => 'A számlázási cím legalább 3 karakter.',
             'varos_id.required' => 'A város kiválasztása kötelező.',
@@ -118,18 +121,26 @@ class UgyfelController extends Controller
 
     public function update(Request $request, string $id)
     {
+        $ugyfel = Ugyfel::findOrFail($id);
+
         $request->validate([
             'ugyfel_id' => ['required'],
             'nev' => ['required', 'regex:/^[\p{L} -]+$/u', 'min:3'],
-            'email' => ['required', 'regex:/^\S+@\S+\.\S+$/', 'min:3', 'email'],
+            'email' => [
+                'required', 'regex:/^\S+@\S+\.\S+$/', 'min:3', 'email',
+                Rule::unique('ugyfel')->ignore($ugyfel->id),
+                Rule::unique('users')->ignore($ugyfel->user_id),
+            ],
             'telefon' => ['required', 'regex:/^(\+36|06)?[0-9]{9}$/'],
-            'szamnev' => ['required', 'regex:/^[A-Za-záéíóöőúüűÁÉÍÓÖŐÚÜŰ\s]{3,}$/'],
+            'szamnev' => ['required', 'string', 'min:3', 'max:255'],
             'szamcim' => ['required', 'min:3'],
-            'adoszam' => ['nullable', 'between:8,11'],
+            'adoszam' => ['nullable', Ugyfel::ADOSZAM_SZABALY],
             'varos_id' => ['required', 'exists:varos,id'],
+        ], [
+            'email.unique' => 'Az email cím már létezik a rendszerünkben.',
+            'adoszam.regex' => Ugyfel::ADOSZAM_HIBA,
         ]);
 
-        $ugyfel = Ugyfel::find($id);
         $ugyfel->id = $request->ugyfel_id;
         $ugyfel->nev = $request->nev;
         $ugyfel->email = $request->email;
@@ -185,7 +196,11 @@ class UgyfelController extends Controller
 
     public function megrendelesek()
     {
-        $ugyfelId = Auth::user()->ugyfel->id;
+        $ugyfelId = Auth::user()->ugyfel?->id;
+        if (! $ugyfelId) {
+            return redirect()->route('ugyfel.adataim');
+        }
+
         $megrendelesek = Megrendeles::where('ugyfel_id', $ugyfelId)
             ->with([
                 'munkak.szolgaltatas',
@@ -205,7 +220,11 @@ class UgyfelController extends Controller
 
     public function szamlak()
     {
-        $ugyfelId = Auth::user()->ugyfel->id;
+        $ugyfelId = Auth::user()->ugyfel?->id;
+        if (! $ugyfelId) {
+            return redirect()->route('ugyfel.adataim');
+        }
+
 
         $szamlak = Szamla::where('ugyfel_id', $ugyfelId)
             ->whereIn('szamla_tipus', ['szamla', 'dijbekero'])
@@ -222,6 +241,11 @@ class UgyfelController extends Controller
         $ugyfel = Auth::user()->ugyfel()->with('varos')->first();
         $varosok = Varos::orderBy('Irny_szam')->get();
 
+        // Aki maga regisztrált, annak itt kell először megadnia az ügyféladatait
+        if (! $ugyfel) {
+            return view('ugyfel.adataim_uj', compact('varosok'));
+        }
+
         return view('ugyfel.adataim', compact('ugyfel', 'varosok'));
     }
 
@@ -230,19 +254,44 @@ class UgyfelController extends Controller
         $section = $request->input('section');
         $ugyfel = Auth::user()->ugyfel;
 
+        $szemelyesSzabalyok = [
+            'nev' => ['required', 'regex:/^[\p{L} \-]+$/u', 'min:3'],
+            'szamlazasi_nev' => ['required', 'string', 'min:3', 'max:255'],
+            'szamlazasi_cim' => ['required', 'string', 'min:3', 'max:255'],
+            'adoszam' => ['nullable', Ugyfel::ADOSZAM_SZABALY],
+            'varos_id' => ['required', 'exists:varos,id'],
+        ];
+        $telefonSzabaly = ['telefonszam' => ['required', 'regex:/^(\+36|06)?[0-9]{9}$/']];
+        $uzenetek = [
+            'nev.required' => 'A név megadása kötelező.',
+            'nev.regex' => 'A név csak betűket, szóközt és kötőjelet tartalmazhat.',
+            'szamlazasi_nev.required' => 'A számlázási név megadása kötelező.',
+            'szamlazasi_cim.required' => 'A számlázási cím megadása kötelező.',
+            'adoszam.regex' => Ugyfel::ADOSZAM_HIBA,
+            'varos_id.required' => 'A város kiválasztása kötelező.',
+            'telefonszam.required' => 'A telefonszám megadása kötelező.',
+            'telefonszam.regex' => 'A telefonszám formátuma érvénytelen.',
+        ];
+
+        if (! $ugyfel) {
+            $adatok = $request->validate($szemelyesSzabalyok + $telefonSzabaly, $uzenetek);
+            $user = Auth::user();
+
+            // Az email nincs megerősítve, ezért meglévő ügyfélhez nem kapcsoljuk automatikusan
+            if (Ugyfel::where('email', $user->email)->exists()) {
+                return back()->withInput()->withErrors([
+                    'email' => 'Ezzel az email címmel már van ügyfelünk. Kérjük, keresse ügyfélszolgálatunkat.',
+                ]);
+            }
+
+            Ugyfel::create($adatok + ['user_id' => $user->id, 'email' => $user->email]);
+            $user->update(['nev' => $adatok['nev']]);
+
+            return redirect()->route('ugyfel.adataim')->with('success', 'Adataid sikeresen rögzítve!');
+        }
+
         if ($section === 'szemelyes') {
-            $request->validate([
-                'nev' => ['required', 'regex:/^[\p{L} \-]+$/u', 'min:3'],
-                'szamlazasi_nev' => ['required', 'min:3'],
-                'szamlazasi_cim' => ['required', 'min:3'],
-                'adoszam' => ['nullable', 'min:8', 'max:11'],
-                'varos_id' => ['required', 'exists:varos,id'],
-            ], [
-                'nev.required' => 'A név megadása kötelező.',
-                'szamlazasi_nev.required' => 'A számlázási név megadása kötelező.',
-                'szamlazasi_cim.required' => 'A számlázási cím megadása kötelező.',
-                'varos_id.required' => 'A város kiválasztása kötelező.',
-            ]);
+            $request->validate($szemelyesSzabalyok, $uzenetek);
 
             $ugyfel->nev = $request->nev;
             $ugyfel->szamlazasi_nev = $request->szamlazasi_nev;
@@ -254,12 +303,7 @@ class UgyfelController extends Controller
             $ugyfel->user->update(['nev' => $request->nev]);
 
         } elseif ($section === 'kapcsolat') {
-            $request->validate([
-                'telefonszam' => ['required', 'regex:/^(\+36|06)?[0-9]{9}$/'],
-            ], [
-                'telefonszam.required' => 'A telefonszám megadása kötelező.',
-                'telefonszam.regex' => 'A telefonszám formátuma érvénytelen.',
-            ]);
+            $request->validate($telefonSzabaly, $uzenetek);
 
             $ugyfel->telefonszam = $request->telefonszam;
             $ugyfel->save();

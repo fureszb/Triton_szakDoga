@@ -1,4 +1,4 @@
-@extends('ujlayout')
+@extends('ujLayout')
 
 @section('content')
 @include('breadcrumbs')

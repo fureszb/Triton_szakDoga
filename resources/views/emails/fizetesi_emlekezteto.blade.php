@@ -20,17 +20,22 @@
     <td style="padding:32px 36px 16px;">
       @if($napokHatra <= 1)
         <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:12px 16px;margin-bottom:20px;">
-          <span style="color:#dc2626;font-weight:700;font-size:13px;">⚠ FIGYELEM: A fizetési határidő HOLNAP lejár!</span>
+          <span style="color:#dc2626;font-weight:700;font-size:13px;">⚠ FIGYELEM: A fizetési határidő {{ $hatarido }}!</span>
         </div>
       @else
         <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 16px;margin-bottom:20px;">
-          <span style="color:#d97706;font-weight:700;font-size:13px;">🔔 Emlékeztető: {{ $napokHatra }} nap múlva lejár a fizetési határidő</span>
+          <span style="color:#d97706;font-weight:700;font-size:13px;">🔔 Emlékeztető: a fizetési határidő {{ $hatarido }}</span>
         </div>
       @endif
       <p style="margin:0;font-size:14px;color:#64748b;line-height:1.7;">
         Tisztelt Ügyfelünk!<br><br>
-        Emlékeztetjük, hogy az alábbi megrendeléshez tartozó fizetési határidő közeleg.
-        Kérjük, rendezze a fennálló összeget időben.
+        @if($napokHatra < 0)
+          Az alábbi megrendeléshez tartozó fizetési határidő lejárt.
+          Kérjük, mielőbb rendezze a fennálló összeget. Ha már fizetett, tekintse levelünket tárgytalannak.
+        @else
+          Emlékeztetjük, hogy az alábbi megrendeléshez tartozó fizetési határidő közeleg.
+          Kérjük, rendezze a fennálló összeget időben.
+        @endif
       </p>
     </td>
   </tr>
@@ -50,14 +55,14 @@
         <tr>
           <td style="padding:11px 18px;font-size:12px;color:#94a3b8;font-weight:600;text-transform:uppercase;border-bottom:1px solid #f8fafc;">Fizetendő összeg</td>
           <td style="padding:11px 18px;font-size:16px;color:#a07848;font-weight:700;border-bottom:1px solid #f8fafc;">
-            {{ number_format($megrendeles->Vegosszeg, 0, ',', ' ') }} Ft
+            {{ number_format($szamla->brutto_osszeg, 0, ',', ' ') }} Ft
           </td>
         </tr>
         <tr>
           <td style="padding:11px 18px;font-size:12px;color:#94a3b8;font-weight:600;text-transform:uppercase;">Fizetési határidő</td>
           <td style="padding:11px 18px;font-size:13px;color:{{ $napokHatra <= 1 ? '#dc2626' : '#334155' }};font-weight:{{ $napokHatra <= 1 ? '700' : '500' }};">
-            {{ $megrendeles->FizetesiHatarido?->format('Y. m. d.') }}
-            ({{ $napokHatra }} nap múlva)
+            {{ $szamla->fizetesi_hatarido?->format('Y. m. d.') }}
+            ({{ $hatarido }})
           </td>
         </tr>
       </table>
@@ -65,7 +70,7 @@
   </tr>
 
   {{-- Fizetés gomb --}}
-  @if($megrendeles->Vegosszeg > 0)
+  @if($szamla->brutto_osszeg > 0)
   <tr>
     <td style="padding:0 36px 32px;text-align:center;">
       <a href="{{ route('payment.checkout', $megrendeles->id) }}"

@@ -17,7 +17,7 @@ class SzervizBejelentesController extends Controller
         $ugyfel = Auth::user()->ugyfel;
 
         if (! $ugyfel) {
-            abort(403);
+            return redirect()->route('ugyfel.adataim');
         }
 
         $bejelentesek = SzervizBejelentes::with('megrendeles')
@@ -48,7 +48,7 @@ class SzervizBejelentesController extends Controller
         $ugyfel = Auth::user()->ugyfel;
 
         if (! $ugyfel) {
-            abort(403);
+            return redirect()->route('ugyfel.adataim');
         }
 
         $megrendelesek = Megrendeles::where('ugyfel_id', $ugyfel->id)

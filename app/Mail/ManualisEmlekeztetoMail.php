@@ -34,7 +34,7 @@ class ManualisEmlekeztetoMail extends Mailable
     public function content(): Content
     {
         return new Content(
-            view: 'emails.manualis_emlekeztetо',
+            view: 'emails.manualis_emlekezteto',
         );
     }
 }

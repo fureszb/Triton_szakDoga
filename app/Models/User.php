@@ -12,6 +12,8 @@ class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable;
 
+    public const SZEREPKOROK = ['Admin', 'Uzletkoto', 'Ugyfel'];
+
     /**
      * The attributes that are mass assignable.
      *

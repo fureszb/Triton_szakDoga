@@ -118,9 +118,7 @@ class TritonNagyTesztTest extends TestCase
 
     private function makeMegrendeles(array $data): Megrendeles
     {
-        // A Megrendeles modellen van egy instance create() metódus ami shadow-olja
-        // az Eloquent statikus create()-et → query()->create() kell
-        return Megrendeles::query()->create($data);
+        return Megrendeles::create($data);
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -1355,7 +1353,7 @@ class TritonNagyTesztTest extends TestCase
         ]);
 
         EsemenyLogService::szerviz('bejelentes_kuldve', 'Ügyfél bejelentést küldött', $megrendeles->id);
-        EsemenyLogService::emlekezteteto('emlekeztetо_kuldve', 'Auto emlékeztető', $megrendeles->id);
+        EsemenyLogService::emlekezteteto('emlekezteto_kuldve', 'Auto emlékeztető', $megrendeles->id);
         EsemenyLogService::webhook('webhook_fogadva', 'HA webhook beérkezett', $megrendeles->id);
 
         // +1 az observer által naplózott megrendeles_letrehozva esemény

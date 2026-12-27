@@ -1,4 +1,4 @@
-@extends('ujlayout')
+@extends('ujLayout')
 
 @section('content')
 @include('breadcrumbs')
@@ -37,11 +37,11 @@
             </div>
             <div class="f-group" id="emailWrap">
                 <div class="f-label"><i class="fas fa-envelope"></i> Email <span class="req">*</span></div>
-                <input type="email" name="Email" id="email" class="f-input" value="{{ old('Email') }}" required>
+                <input type="email" name="email" id="email" class="f-input" value="{{ old('email') }}" required>
             </div>
             <div class="f-group">
                 <div class="f-label"><i class="fas fa-lock"></i> Jelszó <span class="req">*</span></div>
-                <input type="password" name="Password" class="f-input" required>
+                <input type="password" name="password" class="f-input" required>
             </div>
         </div>
     </div>
@@ -54,19 +54,19 @@
         <div class="fc-body">
             <div class="f-group">
                 <div class="f-label"><i class="fas fa-shield-alt"></i> Szerepkör <span class="req">*</span></div>
-                <select name="Role" id="role" class="f-select" required>
+                <select name="role" id="role" class="f-select" required>
                     <option value="">— Válassz szerepkört —</option>
-                    <option value="Admin" {{ old('Role') == 'Admin' ? 'selected' : '' }}>Admin</option>
-                    <option value="Ugyfel" {{ old('Role') == 'Ugyfel' ? 'selected' : '' }}>Ügyfél</option>
-                    <option value="Uzletkoto" {{ old('Role') == 'Uzletkoto' ? 'selected' : '' }}>Üzletkötő</option>
+                    <option value="Admin" {{ old('role') == 'Admin' ? 'selected' : '' }}>Admin</option>
+                    <option value="Ugyfel" {{ old('role') == 'Ugyfel' ? 'selected' : '' }}>Ügyfél</option>
+                    <option value="Uzletkoto" {{ old('role') == 'Uzletkoto' ? 'selected' : '' }}>Üzletkötő</option>
                 </select>
             </div>
             <div class="f-group">
                 <div class="f-label"><i class="fas fa-user-tie"></i> Hozzárendelt ügyfél</div>
-                <select name="Ugyfel_ID" id="Ugyfel_ID" class="f-select">
+                <select name="ugyfel_id" id="Ugyfel_ID" class="f-select">
                     <option value="">— Nincs hozzárendelve —</option>
                     @foreach ($ugyfelek as $id => $nev)
-                        <option value="{{ $id }}" {{ old('Ugyfel_ID') == $id ? 'selected' : '' }}>
+                        <option value="{{ $id }}" {{ old('ugyfel_id') == $id ? 'selected' : '' }}>
                             {{ $id }} – {{ $nev }}
                         </option>
                     @endforeach

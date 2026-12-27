@@ -5,9 +5,22 @@ namespace App\Http\Controllers;
 use App\Models\Ugyfel;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 
 class UserController extends Controller
 {
+    private const UZENETEK = [
+        'nev.required' => 'A név megadása kötelező.',
+        'email.required' => 'Az email megadása kötelező.',
+        'email.unique' => 'Ezzel az email címmel már létezik felhasználó.',
+        'role.required' => 'A szerepkör kiválasztása kötelező.',
+        'role.in' => 'A kiválasztott szerepkör nem létezik.',
+        'password.required' => 'A jelszó megadása kötelező.',
+        'password.min' => 'A jelszó legalább :min karakter legyen.',
+    ];
+
     public function index()
     {
         $users = User::with('ugyfel')->get()->map(function ($user) {
@@ -45,44 +58,43 @@ class UserController extends Controller
 
     public function store(Request $request)
     {
-        $validatedData = $request->validate([
-            'role' => 'required',
-            'password' => 'required',
-            'ugyfel_id' => 'nullable|exists:ugyfel,id',
+        // Hozzárendelt ügyfélnél a név és az email az ügyfél adataiból jön
+        $ugyfel = $request->filled('ugyfel_id') ? Ugyfel::find($request->ugyfel_id) : null;
+        if ($ugyfel) {
+            $request->merge(['nev' => $ugyfel->nev, 'email' => $ugyfel->email]);
+        }
+
+        $adatok = $request->validate([
+            'nev' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users'],
+            'role' => ['required', Rule::in(User::SZEREPKOROK)],
+            'password' => ['required', Password::defaults()],
+            'ugyfel_id' => ['nullable', 'exists:ugyfel,id'],
+        ], self::UZENETEK);
+
+        $user = User::create([
+            'nev' => $adatok['nev'],
+            'email' => $adatok['email'],
+            'role' => $adatok['role'],
+            'password' => Hash::make($adatok['password']),
         ]);
 
-        $user = new User;
-        if (! is_null($request->ugyfel_id)) {
-            $ugyfel = Ugyfel::findOrFail($request->ugyfel_id);
-            $user->nev = $ugyfel->nev;
-            $user->email = $ugyfel->email;
-        } else {
-            $user->nev = $request->nev;
-            $user->email = $request->email;
-        }
-        $user->role = $request->role;
-        $user->password = bcrypt($request->password);
-        $user->save();
-
-        if (! is_null($validatedData['ugyfel_id'])) {
-            $ugyfel = Ugyfel::findOrFail($validatedData['ugyfel_id']);
-            $ugyfel->user_id = $user->id;
-            $ugyfel->save();
-        }
+        $ugyfel?->update(['user_id' => $user->id]);
 
         return redirect()->route('users.index');
     }
 
     public function update(Request $request, $id)
     {
-        $validatedData = $request->validate([
-            'nev' => 'required',
-            'email' => 'required|email',
-            'role' => 'required',
-            'ugyfel_id' => 'nullable|exists:ugyfel,id',
-        ]);
-
         $user = User::findOrFail($id);
+
+        $validatedData = $request->validate([
+            'nev' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
+            'role' => ['required', Rule::in(User::SZEREPKOROK)],
+            'ugyfel_id' => ['nullable', 'exists:ugyfel,id'],
+        ], self::UZENETEK);
+
         $user->nev = $validatedData['nev'];
         $user->email = $validatedData['email'];
         $user->role = $validatedData['role'];
@@ -92,7 +104,7 @@ class UserController extends Controller
             $user->ugyfel->update(['user_id' => null]);
         }
 
-        if (! is_null($validatedData['ugyfel_id'])) {
+        if (! empty($validatedData['ugyfel_id'])) {
             $ugyfel = Ugyfel::findOrFail($validatedData['ugyfel_id']);
             $ugyfel->user_id = $user->id;
             $ugyfel->save();

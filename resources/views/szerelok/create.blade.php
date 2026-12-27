@@ -1,5 +1,5 @@
 <meta name="csrf-token" content="{{ csrf_token() }}">
-@extends('ujlayout')
+@extends('ujLayout')
 
 @section('content')
 @include('breadcrumbs')

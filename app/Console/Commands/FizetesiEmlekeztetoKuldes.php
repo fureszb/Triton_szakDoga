@@ -127,7 +127,7 @@ class FizetesiEmlekeztetoKuldes extends Command
         }
 
         try {
-            Mail::to($email)->send(new FizetesiEmlekeztetoMail($megrendeles, $napokHatra));
+            Mail::to($email)->send(new FizetesiEmlekeztetoMail($szamla, $napokHatra));
 
             FizetesEmlekeztetok::create([
                 'szamla_id'      => $szamla->szamla_id,

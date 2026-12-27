@@ -49,13 +49,6 @@ class Megrendeles extends Model
         );
     }
 
-    public function create()
-    {
-        $ugyfelek = Ugyfel::all();
-
-        return view('megrendeles.create', compact('ugyfelek'));
-    }
-
     public function scopeSearch($query, $keyword)
     {
         return $query->where(function ($query) use ($keyword) {
@@ -202,10 +195,16 @@ class Megrendeles extends Model
     }
 
     // ─── Kényelmi accessor – fizetve van-e? ───────────────────────────────────
-    // Csak akkor igaz, ha MINDEN nem-stornó számla/díjbekérő fizetve van (és van legalább egy)
+    // Csak akkor igaz, ha minden érvényes számla/díjbekérő fizetve van (és van legalább egy).
+    // Nem számít a stornózott bizonylat, sem az a díjbekérő, amelyből már végleges számla készült.
     public function getFizetveAttribute(): bool
     {
-        $aktivak = $this->osszesSzamla->where('szamla_tipus', '!=', 'storno');
+        $kivaltott = $this->osszesSzamla->pluck('dijbekero_szamla_id')->filter()->all();
+        $aktivak = $this->osszesSzamla
+            ->where('szamla_tipus', '!=', 'storno')
+            ->where('statusz', '!=', 'stornozva')
+            ->whereNotIn('szamla_id', $kivaltott);
+
         return $aktivak->isNotEmpty() && $aktivak->every(fn($sz) => $sz->statusz === 'fizetve');
     }
 
