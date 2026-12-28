@@ -220,6 +220,9 @@ class HaController extends Controller
             return response()->json(['hiba' => 'Érvénytelen signature.'], 403);
         }
 
+        // Az aláírt lekérés a ház központjának életjele, a ha:kimaradas parancs ezt figyeli.
+        $megrendeles->updateQuietly(['ha_utolso_ellenorzes' => now()]);
+
         $nyitottSzerviz = 0;
         $szervizJegyek  = [];
 
