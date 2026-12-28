@@ -41,7 +41,8 @@ class TervezoService
             'minta' => (bool) $megrendeles->minta,
         ], ['hazId' => 'required|integer|min:1']);
 
-        $megrendeles->update(['tervezo_haz_id' => $adat['hazId']]);
+        $masikHaz = $megrendeles->tervezo_haz_id !== $adat['hazId'];
+        $megrendeles->update(['tervezo_haz_id' => $adat['hazId']] + ($masikHaz ? ['tervezo_allapot' => null] : []));
 
         return $adat['hazId'];
     }

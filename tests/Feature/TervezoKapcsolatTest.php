@@ -105,6 +105,7 @@ class TervezoKapcsolatTest extends TestCase
             ->push($elso)
             ->push($this->valasz('modositva', ['terv' => ['netto' => 1]]))
             ->push($this->valasz('jovahagyva', ['terv' => ['verzio' => 2, 'netto' => 200000]]))
+            ->push($this->valasz('nincs_jovahagyva', ['hazId' => 13]))
             ->push($this->valasz('jovahagyva', ['hazId' => 13]))]);
 
         $this->gomb();
@@ -116,7 +117,11 @@ class TervezoKapcsolatTest extends TestCase
         $this->gomb();
         $this->get("/megrendeles/{$this->megrendeles->id}")->assertSee('2. jóváhagyott verzió')->assertDontSee('óta módosítják');
 
-        // Törölt és újraküldött ház: a számozás elölről indul, mégsem ütközik
+        // Törölt és újraküldött ház: a régi terv nem látszhat a mostani ház terveként
+        $this->gomb();
+        $this->get("/megrendeles/{$this->megrendeles->id}")->assertSee('korábbi házhoz tartozik')->assertDontSee('Szerelési készültség');
+
+        // A számozás elölről indul, mégsem ütközik
         $this->gomb()->assertSessionHas('tervezo_siker');
         $this->assertSame(3, TervezoTerv::count());
     }

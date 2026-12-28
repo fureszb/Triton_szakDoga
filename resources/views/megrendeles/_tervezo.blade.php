@@ -2,6 +2,8 @@
 @php
     $terv = $megrendeles->utolsoTerv;
     $allapot = $megrendeles->tervezo_allapot;
+    // Törölt és újraküldött háznál a régi terv nem a mostani házé
+    $regiHaz = $terv && $terv->haz_id !== $megrendeles->tervezo_haz_id;
     $ft = fn ($osszeg) => $osszeg === null ? 'nincs ára' : number_format($osszeg, 0, ',', ' ').' Ft';
 @endphp
 <div class="show-card show-card-full" id="tervezo-panel">
@@ -15,7 +17,7 @@
             <form method="POST" action="{{ route('tervezo.kuldes', $megrendeles->id) }}" style="display:flex;gap:10px;align-items:center;">
                 @csrf
                 @if ($megrendeles->tervezo_haz_id === null)
-                    <label style="font-size:12px;color:#64748b;"><input type="checkbox" name="minta" value="1"> Fiktív adat (MINTA)</label>
+                    <label style="font-size:12px;color:#64748b;"><input type="checkbox" name="minta" value="1" @checked($megrendeles->minta)> Fiktív adat (MINTA)</label>
                 @endif
                 <button type="submit" style="padding:6px 12px;border-radius:7px;background:rgba(201,169,122,0.1);border:1.5px solid rgba(201,169,122,0.35);color:#a07848;font-size:12px;font-weight:600;cursor:pointer;">
                     {{ $megrendeles->tervezo_haz_id === null ? 'Ház létrehozása a tervezőben' : 'Újraküldés' }}
@@ -44,10 +46,12 @@
 
         @if ($terv)
             <p style="margin:0 0 6px;"><strong>{{ $terv->verzio }}. jóváhagyott verzió</strong>, {{ $terv->terv['jovahagyta'] }}, {{ \Carbon\Carbon::parse($terv->terv['jovahagyva'])->setTimezone('Europe/Budapest')->format('Y-m-d H:i') }}</p>
-            @if (($allapot['allapot'] ?? null) === 'modositva')
+            @if ($regiHaz)
+                <p style="margin:0 0 6px;color:#dc2626;font-weight:600;">Ez a terv a tervezőben egy korábbi házhoz tartozik. A mostani háznak még nincs jóváhagyott terve, ebből ne szerelj.</p>
+            @elseif (($allapot['allapot'] ?? null) === 'modositva')
                 <p style="margin:0 0 6px;color:#d97706;font-weight:600;">A tervet a jóváhagyás óta módosítják. Szerelni továbbra is ebből a verzióból kell, amíg újat nem hagynak jóvá.</p>
             @endif
-            @if ($allapot)
+            @if ($allapot && ! $regiHaz)
                 <p style="margin:0 0 6px;">Szerelési készültség: {{ $allapot['szereles']['kesz'] }}/{{ $allapot['szereles']['osszes'] }} lépés
                     <span style="color:#94a3b8;">(lekérve: {{ \Carbon\Carbon::parse($allapot['ellenorizve'])->setTimezone('Europe/Budapest')->format('Y-m-d H:i') }})</span></p>
             @endif
