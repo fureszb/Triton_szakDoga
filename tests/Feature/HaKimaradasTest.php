@@ -45,6 +45,29 @@ class HaKimaradasTest extends TestCase
         return $this->withHeader('X-HA-Signature-256', 'sha256='.hash_hmac('sha256', "GET {$utvonal}", $titok))->getJson($utvonal);
     }
 
+    /** Az ütemező negyedóránként futtatja. */
+    private function telik(int $perc): void
+    {
+        for ($i = 0; $i < $perc; $i += 15) {
+            $this->travel(15)->minutes();
+            $this->artisan('ha:kimaradas')->assertSuccessful();
+        }
+    }
+
+    #[Test]
+    public function a_portal_sajat_leallasa_utan_nem_jelez_tevesen(): void
+    {
+        $this->eletjel();
+        $this->artisan('ha:kimaradas');
+        $this->travel(3)->hours();
+        $this->artisan('ha:kimaradas');
+        $this->eletjel();
+        $this->telik(15);
+        Notification::assertNothingSent();
+        $this->telik(75);
+        Notification::assertSentToTimes($this->admin, HaOfflineNotification::class, 1);
+    }
+
     #[Test]
     public function csak_az_alairt_lekeres_szamit_eletjelnek(): void
     {
@@ -64,15 +87,11 @@ class HaKimaradasTest extends TestCase
         $this->artisan('ha:kimaradas');
         Notification::assertNothingSent();
 
-        $this->travel(61)->minutes();
-        $this->artisan('ha:kimaradas');
-        $this->travel(15)->minutes();
-        $this->artisan('ha:kimaradas');
+        $this->telik(90);
         Notification::assertSentToTimes($this->admin, HaOfflineNotification::class, 1);
 
         $this->eletjel();
-        $this->travel(61)->minutes();
-        $this->artisan('ha:kimaradas');
+        $this->telik(75);
         Notification::assertSentToTimes($this->admin, HaOfflineNotification::class, 2);
     }
 
@@ -81,8 +100,8 @@ class HaKimaradasTest extends TestCase
     {
         $this->eletjel();
         $this->megrendeles->update(['ha_aktiv' => false]);
-        $this->travel(2)->days();
         $this->artisan('ha:kimaradas');
+        $this->telik(120);
         Notification::assertNothingSent();
     }
 }

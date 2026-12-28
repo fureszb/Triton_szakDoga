@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Notifications\HaOfflineNotification;
 use App\Services\EsemenyLogService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Jelzi, ha egy ház központja egy ideje nem jelentkezett.
@@ -23,6 +24,15 @@ class HaKimaradasFigyeles extends Command
 
     public function handle(): int
     {
+        // Ha maga a portál állt, a házak életjele is hiányzik. Ilyenkor kivárja a következő futást.
+        $elozo = Cache::get('ha_kimaradas_futott');
+        Cache::forever('ha_kimaradas_futott', now()->timestamp);
+        if (! $elozo || now()->timestamp - $elozo > 30 * 60) {
+            $this->info('Kiesett központ: 0, új jelzés: 0 (első futás vagy portálleállás után, a következő futás ellenőriz)');
+
+            return self::SUCCESS;
+        }
+
         $jelezve = 0;
         $kimaradtak = Megrendeles::where('ha_aktiv', true)
             ->where('ha_utolso_ellenorzes', '<', now()->subMinutes(max(1, (int) $this->option('perc'))))
