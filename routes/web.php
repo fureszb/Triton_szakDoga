@@ -76,6 +76,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/megrendeles/{id}/pdf-osszesito', [\App\Http\Controllers\MegrendelesPdfController::class, 'generate'])->name('megrendeles.pdf-osszesito');
         Route::get('/megrendeles/{id}/ha-status', [\App\Http\Controllers\HaController::class, 'status'])->name('ha.status');
         Route::post('/megrendeles/{id}/ha-test', [\App\Http\Controllers\HaController::class, 'test'])->name('ha.test');
+        Route::post('/megrendeles/{megrendeles}/tervezo', [\App\Http\Controllers\TervezoController::class, 'kuldes'])->name('tervezo.kuldes')->middleware('throttle:20,1,tervezo');
+        Route::post('/megrendeles/{megrendeles}/tervezo/frissites', [\App\Http\Controllers\TervezoController::class, 'frissites'])->name('tervezo.frissites')->middleware('throttle:20,1,tervezo');
 
         // Szervizbejelentő – admin oldal
         Route::get('/admin/szerviz', [\App\Http\Controllers\SzervizBejelentesController::class, 'adminIndex'])->name('szerviz.admin');

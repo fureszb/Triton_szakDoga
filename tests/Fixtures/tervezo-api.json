@@ -1,0 +1,92 @@
+{
+  "titok": "MINTA-titok-csak-teszteléshez-0123456789",
+  "idobelyeg": 1798454400,
+  "megrendelesId": 9001,
+  "alairas": {
+    "PUT": "sha256=d1bd93d8b306ad0d7eec6257f28da74058c6346fc73d8d95785dbc0910f50f30",
+    "GET": "sha256=263e4a40df5c450f8e01c0b6525d16686f376b7e220560162a433069f26645f7"
+  },
+  "keres": "{\"nev\":\"MINTA – Kétszintes családi ház\",\"cim\":\"9999 Mintafalva, Példa utca 1.\",\"minta\":true}",
+  "valaszok": {
+    "nincs_jovahagyva": {
+      "allapot": "nincs_jovahagyva",
+      "hazId": 12,
+      "szereles": {
+        "kesz": 0,
+        "osszes": 0
+      },
+      "terv": null
+    },
+    "jovahagyva": {
+      "allapot": "jovahagyva",
+      "hazId": 12,
+      "szereles": {
+        "kesz": 1,
+        "osszes": 6
+      },
+      "terv": {
+        "verzio": 1,
+        "jovahagyva": "2026-12-28T10:00:00.000Z",
+        "jovahagyta": "minta-tervezo",
+        "minta": true,
+        "nev": "MINTA – Kétszintes családi ház",
+        "cim": "9999 Mintafalva, Példa utca 1.",
+        "netto": 100000,
+        "afa": 27000,
+        "brutto": 127000,
+        "arNelkul": 0,
+        "helyek": [
+          {
+            "nev": "Földszint, Nappali",
+            "tetelek": [
+              {
+                "szam": 1,
+                "nev": "MINTA vezérlő",
+                "gyarto": "Minta",
+                "mennyiseg": "2 db",
+                "netto": 100000
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "modositva": {
+      "allapot": "modositva",
+      "hazId": 12,
+      "szereles": {
+        "kesz": 1,
+        "osszes": 6
+      },
+      "terv": {
+        "verzio": 1,
+        "jovahagyva": "2026-12-28T10:00:00.000Z",
+        "jovahagyta": "minta-tervezo",
+        "minta": true,
+        "nev": "MINTA – Kétszintes családi ház",
+        "cim": "9999 Mintafalva, Példa utca 1.",
+        "netto": 100000,
+        "afa": 27000,
+        "brutto": 127000,
+        "arNelkul": 0,
+        "helyek": [
+          {
+            "nev": "Földszint, Nappali",
+            "tetelek": [
+              {
+                "szam": 1,
+                "nev": "MINTA vezérlő",
+                "gyarto": "Minta",
+                "mennyiseg": "2 db",
+                "netto": 100000
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "hiba": {
+      "message": "Érvénytelen aláírás."
+    }
+  }
+}

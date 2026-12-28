@@ -46,6 +46,14 @@ return [
         'ssl_verify' => env('HA_SSL_VERIFY', true),
     ],
 
+    // Okosotthon-tervező (külön app). Az Access-azonosító csak a Cloudflare mögötti címhez kell.
+    'tervezo' => [
+        'url' => env('TERVEZO_URL'),
+        'secret' => env('TERVEZO_SECRET'),
+        'access_id' => env('TERVEZO_ACCESS_ID'),
+        'access_secret' => env('TERVEZO_ACCESS_SECRET'),
+    ],
+
     // Fizetési emlékeztetők: hány nappal a határidő előtt / után menjen levél
     'emlekeztetok' => [
         'napok_elotte' => env('EMLEKEZTETOK_NAPOK_ELOTTE', '3,1'),

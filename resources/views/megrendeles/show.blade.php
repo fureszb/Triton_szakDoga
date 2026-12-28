@@ -491,6 +491,7 @@
 
     {{-- Home Assistant állapot-panel (csak Admin/Uzletkoto) --}}
     @if ($user->role !== 'Ugyfel')
+    @include('megrendeles._tervezo')
     <div class="show-card show-card-full" id="ha-panel">
         <div class="show-card-header" style="background:linear-gradient(90deg,rgba(59,130,246,0.07) 0%,rgba(59,130,246,0.01) 100%);">
             <div class="show-card-icon" style="background:rgba(59,130,246,0.15);color:#2563eb;">

@@ -16,6 +16,7 @@ class Megrendeles extends Model
     protected $fillable = [
         'ugyfel_id', 'varos_id', 'megrendeles_nev', 'utca_hazszam', 'statusz',
         'ha_url', 'ha_token', 'ha_aktiv', 'ha_utolso_ellenorzes', 'ha_webhook_secret',
+        'tervezo_haz_id', 'minta', 'tervezo_allapot',
     ];
 
     protected $hidden = ['ha_token', 'ha_webhook_secret'];
@@ -23,6 +24,8 @@ class Megrendeles extends Model
     protected $casts = [
         'ha_aktiv'             => 'boolean',
         'ha_utolso_ellenorzes' => 'datetime',
+        'minta'                => 'boolean',
+        'tervezo_allapot'      => 'array',
     ];
 
     public function ugyfel()
@@ -77,6 +80,7 @@ class Megrendeles extends Model
             $munkaIds = $this->munkak()->pluck('id');
             FelhasznaltAnyag::whereIn('munka_id', $munkaIds)->delete();
             Munka::whereIn('id', $munkaIds)->delete();
+            TervezoTerv::where('megrendeles_id', $this->id)->delete();
             $this->delete();
         });
     }
@@ -174,6 +178,12 @@ class Megrendeles extends Model
     public function emlekeztetok()
     {
         return $this->hasMany(FizetesEmlekeztetok::class, 'megrendeles_id', 'id');
+    }
+
+    /** A legutóbb megkapott jóváhagyott okosotthon-terv */
+    public function utolsoTerv()
+    {
+        return $this->hasOne(TervezoTerv::class, 'megrendeles_id')->latestOfMany();
     }
 
     /** Szerviz bejelentések */
